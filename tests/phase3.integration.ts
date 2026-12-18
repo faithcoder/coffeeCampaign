@@ -1,0 +1,90 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {randomUUID,randomInt} from 'node:crypto';
+import type {AddressInfo} from 'node:net';
+import {openDatabase} from '../server/db.js';
+import {createApp} from '../server/app.js';
+import {rows} from '../server/sql.js';
+import {hash,otpHash} from '../server/security.js';
+import {runTestWorker} from '../server/deliveries.js';
+import {normalizePhone} from '../server/contacts.js';
+
+async function harness(){
+ const db=openDatabase();process.env.TRUSTED_PROXY_CIDRS='127.0.0.0/8';
+ const ip=`198.18.${randomInt(1,255)}.${randomInt(1,255)}`;
+ const server=createApp(db).listen(0,'127.0.0.1');await new Promise<void>(r=>server.once('listening',r));const base=`http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+ type Session={cookie:string;csrf:string};
+ async function call(path:string,body?:unknown,session?:Session){const response=await fetch(base+'/api'+path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json','X-Forwarded-For':ip,...(session?{Cookie:session.cookie,'X-CSRF-Token':session.csrf}:{})},body:body?JSON.stringify(body):undefined});return {status:response.status,data:await response.json(),cookie:response.headers.get('set-cookie')?.split(';')[0]??''}}
+ async function user(role='customer'){const id=randomUUID(),email=`phase3-${id}@example.test`;await db.execute('INSERT INTO users (id,email,name,role) VALUES (?,?,?,?)',[id,email,'Phase Three Demo',role]);return {id,email}}
+ async function session(id:string){const token=randomUUID(),csrf=randomUUID();await db.execute('INSERT INTO sessions (token_hash,user_id,csrf_token,expires_at) VALUES (?,?,?,DATE_ADD(UTC_TIMESTAMP(3),INTERVAL 1 HOUR))',[hash(token),id,csrf]);return {cookie:`campaign_test_session=${token}`,csrf}}
+ async function code(key:string){await runTestWorker(db);const [message]=await rows(db,'SELECT payload FROM message_inbox WHERE delivery_key=?',[key]);assert.ok(message,`Expected local message for ${key}`);return message.payload.code as string}
+ async function login(email:string){const requested=await call('/auth/request',{email});assert.equal(requested.status,200);const verified=await call('/auth/verify',{challengeId:requested.data.challengeId,code:await code(`otp:${requested.data.challengeId}`)});assert.equal(verified.status,200);return {cookie:verified.cookie,csrf:verified.data.csrf}}
+ return {db,call,user,session,code,login,close:async()=>{await new Promise<void>(r=>server.close(()=>r()));await db.end()}};
+}
+
+test('Phone binding requires email proof; login only uses verified contacts; replay, expiry and collisions fail',async()=>{
+ const h=await harness();try{
+  const first=await h.user(),second=await h.user();const phone='017'+String(randomInt(10000000,99999999));
+  const unknown=await h.call('/auth/request',{contact:phone});assert.equal(unknown.status,200);assert.equal((await rows(h.db,'SELECT id FROM otp_challenges WHERE id=?',[unknown.data.challengeId])).length,0);
+  const emailSession=await h.login(first.email);const other=await h.login(second.email);
+  const requested=await h.call('/contacts/phone/request',{phone},emailSession);assert.equal(requested.status,200);const challengeId=requested.data.challengeId,code=await h.code(`bind:${challengeId}`);
+  assert.equal((await h.call('/auth/verify',{challengeId,code})).status,401,'Binding challenge cannot create a login session');
+  assert.equal((await h.call('/contacts/phone/verify',{challengeId,code},other)).status,401,'Challenge cannot cross accounts');
+  assert.equal((await h.call('/contacts/phone/verify',{challengeId,code:'000000'},emailSession)).status,401);
+  assert.equal((await h.call('/contacts/phone/verify',{challengeId,code},emailSession)).status,200);
+  assert.equal((await h.call('/contacts/phone/verify',{challengeId,code},emailSession)).status,401);
+  const canonical=normalizePhone(phone);const [contact]=await rows(h.db,"SELECT * FROM contacts WHERE kind='phone' AND value=?",[canonical]);assert.equal(contact.user_id,first.id);
+  // Advance only this fictional contact's cooldown, without touching other rate-limit rows.
+  await h.db.execute('DELETE FROM rate_limits WHERE bucket=?',[hash(`otp:contact:${canonical}`)]);
+  const phoneRequest=await h.call('/auth/request',{contact:canonical});const phoneLogin=await h.call('/auth/verify',{challengeId:phoneRequest.data.challengeId,code:await h.code(`otp:${phoneRequest.data.challengeId}`)});assert.equal(phoneLogin.status,200);
+  const phoneSession={cookie:phoneLogin.cookie,csrf:phoneLogin.data.csrf};assert.equal((await h.call('/me',undefined,phoneSession)).data.user.id,first.id);
+  assert.equal((await h.call('/contacts/phone/request',{phone:'018'+String(randomInt(10000000,99999999))},phoneSession)).status,403);
+  const collisionId=randomUUID(),collisionCode='123456';await h.db.execute('INSERT INTO phone_challenges (id,user_id,phone,digest,expires_at) VALUES (?,?,?,?,DATE_ADD(UTC_TIMESTAMP(3),INTERVAL 5 MINUTE))',[collisionId,second.id,canonical,otpHash(collisionId,collisionCode)]);
+  const collision=await h.call('/contacts/phone/verify',{challengeId:collisionId,code:collisionCode},other);assert.equal(collision.status,409);assert.equal(collision.data.error,'contact_review_required');assert.equal((await rows(h.db,"SELECT user_id FROM contacts WHERE kind='phone' AND value=?",[canonical]))[0].user_id,first.id);
+  assert.equal((await rows(h.db,"SELECT id FROM audit_events WHERE action='contact.collision_review' AND entity_id=?",[collisionId])).length,1);
+  const expired=randomUUID();await h.db.execute('INSERT INTO phone_challenges (id,user_id,phone,digest,expires_at) VALUES (?,?,?,?,DATE_SUB(UTC_TIMESTAMP(3),INTERVAL 1 SECOND))',[expired,second.id,canonical,otpHash(expired,'123456')]);assert.equal((await h.call('/contacts/phone/verify',{challengeId:expired,code:'123456'},other)).status,401);
+ }finally{await h.close()}
+});
+
+test('Partner invitations require recipient OTP, enforce role boundaries and support revocation',async()=>{
+ const h=await harness();try{
+  const admin=await h.user('admin'),adminSession=await h.session(admin.id),customer=await h.user(),customerSession=await h.session(customer.id);
+  const [outlet]=await rows(h.db,'SELECT id FROM outlets WHERE active=TRUE LIMIT 1');
+  const invitedEmail=`invite-${randomUUID()}@example.test`;
+  assert.equal((await h.call('/admin/partner-invitations',{email:invitedEmail,name:'Invite Demo',outletIds:[outlet.id]},customerSession)).status,403);
+  assert.equal((await h.call('/admin/partner-invitations',{email:customer.email,name:'No promotion',outletIds:[outlet.id]},adminSession)).status,409);
+  const invite=await h.call('/admin/partner-invitations',{email:invitedEmail,name:'Invite Demo',outletIds:[outlet.id]},adminSession);assert.equal(invite.status,201);
+  await runTestWorker(h.db);const [mail]=await rows(h.db,'SELECT payload FROM message_inbox WHERE delivery_key=?',[`invitation:${invite.data.id}`]);const invitationToken=mail.payload.url.split('/').at(-1);
+  const unknown=await h.call('/auth/request',{email:invitedEmail});assert.equal((await rows(h.db,'SELECT id FROM otp_challenges WHERE id=?',[unknown.data.challengeId])).length,0);
+  await h.db.execute('DELETE FROM rate_limits WHERE bucket=?',[hash(`otp:contact:${invitedEmail}`)]);
+  const request=await h.call('/auth/request',{email:invitedEmail,invitationToken});assert.equal(request.status,200);
+  assert.equal((await rows(h.db,'SELECT id FROM users WHERE email=?',[invitedEmail])).length,0,'Invitation alone cannot create an account');
+  const verified=await h.call('/auth/verify',{challengeId:request.data.challengeId,code:await h.code(`otp:${request.data.challengeId}`)});assert.equal(verified.status,200);
+  const memberSession={cookie:verified.cookie,csrf:verified.data.csrf};const me=await h.call('/me',undefined,memberSession);assert.equal(me.data.user.role,'partner');
+  const outlets=await h.call('/outlets',undefined,memberSession);assert.deepEqual(outlets.data.map((o:any)=>o.id),[outlet.id]);
+  assert.equal((await h.call('/admin/overview',undefined,memberSession)).status,403);
+  const removed=await h.call('/admin/partner-memberships/remove',{userId:me.data.user.id,outletId:outlet.id,reason:'Test access removal'},adminSession);assert.equal(removed.status,200);assert.equal((await h.call('/me',undefined,memberSession)).status,401);
+  assert.equal((await rows(h.db,'SELECT * FROM memberships WHERE user_id=?',[me.data.user.id])).length,0);
+  const revokedEmail=`revoked-${randomUUID()}@example.test`;const revocable=await h.call('/admin/partner-invitations',{email:revokedEmail,name:'Revoked Demo',outletIds:[outlet.id]},adminSession);await runTestWorker(h.db);const [revokedMail]=await rows(h.db,'SELECT payload FROM message_inbox WHERE delivery_key=?',[`invitation:${revocable.data.id}`]);
+  const pending=await h.call('/auth/request',{email:revokedEmail,invitationToken:revokedMail.payload.url.split('/').at(-1)});const pendingCode=await h.code(`otp:${pending.data.challengeId}`);
+  assert.equal((await h.call(`/admin/partner-invitations/${revocable.data.id}/revoke`,{reason:'Test invitation revocation'},adminSession)).status,200);
+  assert.equal((await h.call('/auth/verify',{challengeId:pending.data.challengeId,code:pendingCode})).status,401);
+  assert.equal((await rows(h.db,'SELECT id FROM users WHERE email=?',[revokedEmail])).length,0);
+ }finally{await h.close()}
+});
+
+test('Admin TOTP admits one concurrent login; offline recovery revokes old sessions and challenges',async()=>{
+ const {encrypt,totp}=await import('../server/mfa.js');const {randomBytes}=await import('node:crypto');const {execFile}=await import('node:child_process');const {promisify}=await import('node:util');const fs=await import('node:fs/promises');
+ const h=await harness();try{
+  const admin=await h.user('admin'),secret=randomBytes(20).toString('hex');await h.db.execute('INSERT INTO admin_mfa (user_id,secret_encrypted) VALUES (?,?)',[admin.id,encrypt(secret)]);
+  const ids=[randomUUID(),randomUUID()];for(const id of ids)await h.db.execute('INSERT INTO otp_challenges (id,email,digest,expires_at) VALUES (?,?,?,DATE_ADD(UTC_TIMESTAMP(3),INTERVAL 5 MINUTE))',[id,admin.email,otpHash(id,'123456')]);
+  const mfaCode=totp(secret,Math.floor(Date.now()/30000));const responses=await Promise.all(ids.map(challengeId=>h.call('/auth/verify',{challengeId,code:'123456',mfaCode})));assert.deepEqual(responses.map(r=>r.status).sort(),[200,401]);
+  const before=(await rows(h.db,'SELECT secret_encrypted FROM admin_mfa WHERE user_id=?',[admin.id]))[0].secret_encrypted;
+  const files=new Set(await fs.readdir('private'));
+  await promisify(execFile)(process.execPath,['--import','tsx','scripts/provision-admin.ts',admin.email,'--recover','--reason','Automated fictional recovery verification']);
+  assert.equal((await rows(h.db,'SELECT * FROM sessions WHERE user_id=?',[admin.id])).length,0);assert.equal((await rows(h.db,'SELECT * FROM otp_challenges WHERE email=? AND consumed_at IS NULL',[admin.email])).length,0);
+  assert.notEqual((await rows(h.db,'SELECT secret_encrypted FROM admin_mfa WHERE user_id=?',[admin.id]))[0].secret_encrypted,before);
+  assert.equal((await rows(h.db,"SELECT id FROM audit_events WHERE action='admin.mfa_recovered' AND entity_id=?",[admin.id])).length,1);
+  for(const file of await fs.readdir('private'))if(!files.has(file)&&file.startsWith('admin-onboarding-')){const body=await fs.readFile(`private/${file}`,'utf8');if(body.includes(encodeURIComponent(admin.email)))await fs.unlink(`private/${file}`);}
+ }finally{await h.close()}
+});

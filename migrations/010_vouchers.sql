@@ -1,0 +1,3 @@
+CREATE TABLE IF NOT EXISTS vouchers (
+  id CHAR(36) PRIMARY KEY, request_id CHAR(36) NOT NULL UNIQUE, user_id CHAR(36) NOT NULL, campaign_id CHAR(36) NOT NULL, code VARCHAR(64) NOT NULL UNIQUE, offer VARCHAR(255) NOT NULL, terms TEXT NOT NULL, terms_version VARCHAR(64) NOT NULL, face_poisha BIGINT UNSIGNED NOT NULL, expires_at DATETIME(3) NOT NULL, state ENUM('available','redeemed') NOT NULL DEFAULT 'available', created_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3), FOREIGN KEY(request_id) REFERENCES invoice_requests(id), FOREIGN KEY(user_id) REFERENCES users(id), FOREIGN KEY(campaign_id) REFERENCES campaigns(id), INDEX(user_id,state), CHECK(face_poisha>0)
+) ENGINE=InnoDB;

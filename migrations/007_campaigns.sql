@@ -1,0 +1,3 @@
+CREATE TABLE IF NOT EXISTS campaigns (
+  id CHAR(36) PRIMARY KEY, name VARCHAR(120) NOT NULL, offer VARCHAR(255) NOT NULL, terms TEXT NOT NULL, terms_version VARCHAR(64) NOT NULL, face_poisha BIGINT UNSIGNED NOT NULL, validity_days INT UNSIGNED NOT NULL DEFAULT 30, state ENUM('draft','scheduled','active','paused','ended') NOT NULL DEFAULT 'draft', starts_at DATETIME(3) NOT NULL, ends_at DATETIME(3) NOT NULL, auto_slot TINYINT UNIQUE, CHECK(auto_slot IS NULL OR auto_slot=1), CHECK(face_poisha>0), CHECK(validity_days>0), CHECK(ends_at>starts_at), created_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
+) ENGINE=InnoDB;

@@ -1,0 +1,9 @@
+import type {Pool,PoolConnection,RowDataPacket} from 'mysql2/promise';
+export type Database=Pool|PoolConnection;
+export async function rows<T=Record<string,any>>(db:Database,sql:string,args:any[]=[]):Promise<T[]> {
+  const [result]=await db.execute<RowDataPacket[]>(sql,args);return result as T[];
+}
+export async function transaction<T>(pool:Pool,fn:(db:PoolConnection)=>Promise<T>,isolation?:'read committed'):Promise<T>{
+ const db=await pool.getConnection();try{if(isolation)await db.query('SET TRANSACTION ISOLATION LEVEL READ COMMITTED');await db.beginTransaction();const result=await fn(db);await db.commit();return result;}catch(error){await db.rollback();throw error;}finally{db.release();}
+}
+export class HttpError extends Error{constructor(public status:number,public code:string,message:string,public fields?:string[]){super(message)}}

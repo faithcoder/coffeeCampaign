@@ -1,0 +1,1 @@
+CREATE TABLE IF NOT EXISTS admin_mfa (user_id CHAR(36) PRIMARY KEY, secret_encrypted TEXT NOT NULL, last_step BIGINT NOT NULL DEFAULT 0, FOREIGN KEY(user_id) REFERENCES users(id)) ENGINE=InnoDB;

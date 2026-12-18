@@ -1,0 +1,14 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+private/
+*.log
+.DS_Store
+# Supplied private implementation resources must not enter public repositories.
+Hosting-Voucher-Prompt.md
+hosting-vouchers/
+docs/screenshots/
+docs/unslop-main/
+docs/unslop-main.zip

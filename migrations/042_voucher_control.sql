@@ -1,0 +1,1 @@
+ALTER TABLE vouchers MODIFY COLUMN state ENUM('available','redeemed','revoked','expired') NOT NULL DEFAULT 'available', ADD COLUMN source ENUM('upmind','manual') NOT NULL DEFAULT 'upmind', ADD INDEX voucher_created(created_at,id);

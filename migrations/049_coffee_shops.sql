@@ -1,0 +1,7 @@
+CREATE TABLE IF NOT EXISTS shops (
+ id CHAR(36) PRIMARY KEY,
+ name VARCHAR(120) NOT NULL,
+ sms_number VARCHAR(16) CHARACTER SET ascii NOT NULL,
+ active BOOLEAN NOT NULL DEFAULT TRUE,
+ INDEX coffee_shop_listing(active,name,id)
+) ENGINE=InnoDB;

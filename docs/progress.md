@@ -1,0 +1,252 @@
+# Development progress
+
+Updated 2026-12-16 (Asia/Dhaka). **Working local Test milestone; the ten-phase roadmap is not complete. Live mode is locked.**
+
+Latest local verification: production build, 27 unit and protocol tests, 17 MySQL scenarios and four Chromium suites passed, including transfer proof, partner statements and five responsive widths. Simulated QR scanning and camera cleanup also passed.
+
+## Sources and environment
+
+Read `hosting-vouchers/SKILL.md`, its bundled reference and the supplied root prompt. No applicable AGENTS.md or existing application stack was present. The separate private Upmind guide/published HMAC vector is still missing. Supplied private development resources, credentials and uploaded files are excluded from Git.
+
+Verified Node 22.23.0 and npm 10.9.8. Installed MySQL 8.4.13.1 through Homebrew with explicit user authorization and started its local service. Provisioned a dedicated `campaign_test` database/user and randomized the fresh root password. Ignored private files hold recovery credentials; none were printed. Homebrew also installed/upgraded supporting libraries. MySQL connections use `/tmp/mysql.sock`. No Enhance host or real external integration has been accessed.
+
+## Phase status
+
+| Phase | Implemented and verified | Remaining |
+| --- | --- | --- |
+| 1 | React/TypeScript/Express, lockfile, scripts, .env template, fictional fixtures, controlled clock, local doubles; clean install/build and database restart persistence | Enhance runtime and scheduled-task availability |
+| 2 | 50 checksummed MySQL migrations; invoice/voucher/redemption/allocation uniqueness; private storage; Test-only runtime; real DB concurrency tests | Enable and verify separate Live deployment resources only after release gates; workspace switching remains locked |
+| 3 | Email/verified-phone OTP, verified contacts, collision review, invitation-scoped branch access, single-use challenges, persistent rate limits, CSRF/session rotation/logout, proxy-chain resolver, encrypted admin TOTP with replay prevention and audited offline recovery | Staging ingress checks, full threat/authorization review and support workflow for contact collision resolution remain |
+| 4 | Fixed and capped percentage campaign editor, revision-safe updates, validity/terms/outlet snapshots, one automatic campaign, exact eligibility arithmetic, campaign create/state APIs | Campaign create/edit form and revision conflict protection implemented; date/partner filters and eligibility-policy agreement remain; independent billing evidence is unavailable in v1 |
+| 5 | HMAC signature verification, authenticated idempotent issuance, pending review, admin approval/rejection, original offer/expiry responses, no raw code in v1 response | Private guide's HMAC vector and production Upmind replay/email agreement; broader HTTP status regression tests now pass |
+| 6 | Mobile dashboards, branch details/PIN/shop-contact management, admin partner/branch creation, QR standees/scanner fallback, nearby/search branch picker, paginated/filtered history and CSV export | Mobile Safari/physical-camera checks, accessibility audit and larger data volume testing remain |
+| 7 | Bound short-lived intents, explicit acknowledgement, server money totals, hashed cashier PIN or branch-member approval, atomic redemption/liability/outbox, idempotent confirmation | Offline/double-tap coverage, live SMS disclosure/privacy approval; rotation, expiry, inactive branches and changed-parameter rejection now tested |
+| 8 | Durable local-only outbox, eight attempts with specified delays, local dedup receiver, lease recovery, attempt history, audited manual resend, retry/exhaustion DB tests | Real approved HTTPS transport/timeout/redirect behavior, real network failures and refund-enforcement confirmation |
+| 9 | Private decoded/re-encoded receipt uploads, metadata removal, preview, progress, retry, controlled resubmission, authorization, admin review, receipt payout hold, atomic reservation/approval/cancellation/Test payment records; race/double-payment tests, dated proof, paid adjustments, receipt links and scoped statement totals | Retention decisions, cleanup jobs, adjustment settlement and external reconciliation |
+| 10 | Test inbox, encrypted Test credentials, local settings checks, loopback SMTP and sample SMS tests, editable templates, monitoring, isolated regression suite, migration readiness, local MySQL restore and compatible build rollback | Provider transports, private guide vector, staging restore and prior-release rollback, Enhance validation and release review |
+
+## Changes by area
+
+- `server/`: API, config, database helpers, OTP/MFA/security, issuance, redemption, private receipts, admin review/payout APIs and local worker.
+- `server/domain/`: integer money, eligibility and signed-original HMAC functions.
+- `server/testing/`: fictional fixtures, in-process doubles, controlled clock.
+- `migrations/`: domain records, private inbox, outbox and audit schema. Migrations use one SQL statement per file, checksummed and serialized by a database advisory lock.
+- `web/src/`: mobile layouts and functional Test customer/partner/admin flows.
+- `scripts/`: setup, migrations, idempotent seeds, local inbox, explicit admin MFA provisioning, persistence and browser checks.
+- `tests/`: unit/security/API tests and real MySQL integration scenarios.
+- `README.md`, `docs/operations.md`: actual setup/demo commands, local operations, rollback guidance and external release decisions.
+
+## Initial milestone verification evidence
+
+- `npm ci`: clean lockfile installation succeeded; npm reported zero vulnerabilities.
+- `npm run build`: TypeScript and production frontend/backend builds passed.
+- `npm test`: 17 tests passed (settlement, strict eligibility boundary, signature case/format, fail-closed mode/storage, fixtures, fake delivery, HTTP surface, proxy chains, RFC 6238 vectors, MFA replay/tamper).
+- `npm run migrate`: all 25 migrations applied; rerun skipped unchanged migrations.
+- `npm run seed`: two customer vouchers, two partners/four branches, admin and pending request persisted. Repeated seeds preserve existing records.
+- `npm run test:db`: 4 integration scenarios passed. Eight competing issuances produce one voucher; competing intents produce one redemption/liability; duplicate delivery deduplicates; OTP cannot replay; CSRF/logout/ownership checks pass; retries wait one minute and exhaust after eight attempts; unapproved receipts block payouts; competing payout reservations produce one batch allocation; repeated payment confirmation and cancellation after payment fail.
+- `npm run test:browser`: Chromium passed login at 320/375/390/768/1440 px without horizontal overflow, email OTP customer login, ৳400/৳500 redemption with ৳100 forfeiture, private receipt upload, admin email OTP + TOTP login and partner dashboard. Screenshots saved under `docs/screenshots/` and visually inspected. Safari and physical devices were not tested.
+- `scripts/persistence-check.ts`: compared voucher IDs/states, redemption IDs/references/amounts and fictional fixture IDs before/after `brew services restart mysql@8.4`; all matched.
+- Initial failures were fixed: missing CSS type declarations; tsx CLI IPC sandbox restrictions (scripts now use `node --import tsx`); no MySQL installation; TCP key retrieval requirement (local Unix socket selected); mismatched Chromium installation (downloaded required browser).
+
+All delivery tests are simulations. No SMTP, SMS, external webhook, real payment, refund change, deployment, Git commit or remote push occurred.
+
+## Next development work
+
+See [the acceptance review](requirements-review.md). Continue Phase 10 with provider-specific sandbox checks when approved SMTP and SMS specifications are available, a rollback to an actual previous release on Enhance staging and ingress verification. Agree on proof retention and resolving outstanding adjustments before release. Phase 8 has in-memory and loopback HTTPS checks and still needs approved receiver configuration and staging verification. Phase 6 core outlet/PIN/contact and QR/proximity paths are implemented; device/a11y validation and richer reporting remain. Phase 3 local phone/invitation/MFA-recovery paths and Phase 4 campaign editor are implemented; staging ingress review and billing agreements remain external gates. Private-file denial and expiry-during-confirmation regressions now pass. Keep Live disabled until the remaining phases and external agreements are complete. Do not treat the Test milestone as production readiness.
+
+Test/browser scenarios add uniquely named fictional rows to the dedicated Test database; they do not reset the database or consume the two seeded customer vouchers. The default admin fixture requires explicit MFA provisioning before use. `.env` points at Test and generated local secrets; no Live credentials exist.
+
+## Resume session: Phase 3 and Phase 4 continuation
+
+- Re-read the bundled skill, full roadmap and current code. Existing build, 17 unit/HTTP/security tests, four database scenarios and browser flow were verified. The sandbox initially denied loopback access; the approved test run passed. An approval-service usage-limit failure briefly blocked a later test; retry after the user's continue instruction succeeded.
+- Added migrations 026–033. Migration 032 deliberately invalidates legacy Test sessions once, so every session has known authentication context. No voucher, redemption or financial record was reset.
+- `server/contacts.ts`: authenticated phone binding after recent email verification, canonical Bangladesh number lookup, purpose-separated OTPs, single use, expiry/attempt limits and audit-only collision escalation. No phone from an invoice becomes trusted automatically.
+- `server/auth.ts`: verified-phone login for customers/partners; email verification of invitation recipients before creating partner accounts or granting the invitation's branch memberships. Administrators remain email + TOTP only.
+- `server/partner-admin.ts`: invite/revoke/manage branch access. Removing branch access invalidates sessions and pending invitations that could restore that access. No customer-to-partner role conversion is allowed.
+- `scripts/provision-admin.ts`: explicit offline recovery with reason, encrypted secret rotation, session/OTP revocation and audit. Verified on a fictional administrator; no existing administrator was reset.
+- `server/campaigns.ts`, `web/src/CampaignEditor.tsx`: campaign creation/editing, branch selection, issue dates, fixed BDT value, validity, automatic issuance selection and optimistic revision checks. Existing vouchers retain their original offer/value/terms/branches.
+- `web/src/PhoneSettings.tsx`, `PartnerInvitations.tsx`: mobile forms for phone verification, invitation creation and access revocation; main login supports verified phones and invitation links.
+- Browser checks exposed and fixed a 320 px signed-in header overflow and a form-loading race that could clear a newly entered campaign name.
+- `npm run build`: passed. `npm run test:db`: **10 scenarios passed**, including original scenarios plus phone ownership/replay/expiry/collision, invitation/role/revocation boundaries, concurrent TOTP replay and audited recovery, campaign snapshot/revision/automatic-selection invariants, Upmind 201/200/202/400/401/409/422/429/503 behaviors and callback timeout after durable receipt.
+- Database test files now run sequentially because each exercises a shared Test outbox with controlled future times; within-scenario concurrency tests remain concurrent. This avoids test-clock interference, not production locking.
+- `npm run test:browser:phase3`: **passed** phone binding/login, admin invitation, recipient acceptance, campaign creation/update and partner layouts at 320/375/390/768/1440 px. Screenshots were saved and visually inspected. All OTPs, invitations and callbacks remain in local Test storage. No external communications, Live mode or deployment was enabled.
+
+### Migration/rollback note for this session
+
+New ALTER migrations are checksummed and forward-only. MySQL DDL auto-commits: if a process dies after an ALTER but before migration bookkeeping, inspect the actual columns/constraints and reconcile the recorded checksum before retrying. Do not blindly rerun or drop columns. Roll back application code only to a schema-compatible release; preserve the additive schema and all business records. Existing sessions are intentionally invalidated by migration 032 once.
+
+Final preview refreshed at `http://127.0.0.1:3001`. Original Chromium customer redemption/receipt and admin/partner regressions passed again after the update. No Live integration or deployment was exercised.
+
+## Resume session: Phase 6 partner operations and branch discovery
+
+- Re-read the skill/roadmap, verified existing build, 17 unit checks, 10 DB scenarios and Phase 3–4 mobile flow before implementation. Preserved existing fictional data and all source changes.
+- Added migrations 034–035 for optional paired branch coordinates, revision/contact-version fields and purpose-separated shop SMS verification challenges. Applied successfully to local MySQL.
+- `server/outlets.ts`: scoped branch listing/details updates, optimistic edit revisions, hashed PIN rotation with recent authentication, phone verification with branch/user/version binding, expiry/attempt limits, and authenticated QR standee generation. Responses/audits never include raw PINs, PIN hashes or OTP digests. Old PINs fail immediately after rotation. Current shop contact stays active until its replacement is verified.
+- `server/partner-admin.ts` / `PartnerSetup.tsx`: admin creation of partners and branches; new branch codes are randomly generated and contain no authorization secret. Team access is assigned separately through invitations.
+- `OutletManagement.tsx`: partner/admin branch controls, active state, coordinates, PIN, shop contact, QR preview and print layout. Disabled form fields while a save is in flight to prevent a revision refresh from discarding newly entered PIN text.
+- `BranchPicker.tsx`: eligible-branch search, manual branch codes, progressive QR scanning, explicit camera/location permission requests, unsupported/denied fallbacks, and distance sorting. Browser coordinates are kept only in component memory and never sent to the server. Nearby sorting does not select or override a branch. Only QR URLs from this app origin and the branch route are accepted. Camera streams are stopped on success/cancel/unmount.
+- `server/history.ts` / `VisitHistory.tsx`: 20-row pages, invoice/reference/partner/branch search, Bangladesh-date filters, bill bands, receipt/payout states, and authenticated CSV exports limited to 5,000 rows. All queries apply customer ownership or branch membership before filters. CSV formula prefixes and embedded quotes are escaped.
+- `server/redemption.ts`: shop notification includes customer name and only the last three digits of a verified customer phone (or a missing-verification label). Full phone disclosure remains disabled. Confirmation rejects unexpected fields; existing intents stay bound to their original branch and bill.
+- Local `APP_URL` now matches the running preview (`http://127.0.0.1:3001`) so Test standees and generated links use the actual preview port. For deployment it must be the agreed public HTTPS origin.
+
+### Verification
+
+- `npm run build` and typecheck passed. Dependency installs are lockfile-pinned; npm reported zero vulnerabilities.
+- `npm test`: **20 passed**. Added QR same-origin parsing, nearby-distance calculation and spreadsheet-safe CSV checks.
+- `npm run test:db`: **11 scenarios passed**. New coverage includes cross-partner denial; stale branch edit rejection; coordinate validation; PIN rotation; shop-phone OTP ownership/replay/supersession; generated standee authorization; receipt file denial; voucher expiry/inactive branches during confirmation; history/filter/export ownership and invalid date ranges.
+- `npm run test:browser:phase6`: passed admin partner/branch creation, scoped partner edits, PIN rotation, shop OTP, QR PNG decoding, print layout, deep link across login, location sorting without changing selection, denied-location/unsupported-camera fallback, layouts at 320/375/390/768/1440 px, and redemption with the rotated PIN. Simulated camera success also passed and the test confirmed that camera tracks stop after selection.
+- Screenshots saved in `docs/screenshots/`; branch picker and print standee visually inspected. QR content decoded independently with the test-only jsQR library. Real camera hardware, geolocation precision, mobile Safari and external SMS remain unverified.
+- No real email/SMS/webhook, payout, refund mutation, deployment or Live operation occurred. All new tests use fictional accounts/branches; seeded demo PINs were not changed.
+
+### Rollback
+
+Keep migrations 034–035 and business records. Stop the app/worker and restore a compatible build if needed. Do not drop contact challenges or reset vouchers. PIN/contact changes are audited; rotate or reverify them through the UI rather than editing hashes. Existing older application code can ignore the added nullable/defaulted columns.
+
+Final Phase 6 regression: the original Chromium customer redemption/receipt/admin/partner flow and the Phase 3–4 phone/invitation/campaign flow passed again. The updated local preview is running on `http://127.0.0.1:3001`. Current totals: 20 unit/HTTP/security tests and 11 MySQL integration scenarios, plus three browser flow scripts. No migration in this session revoked existing sessions or changed seeded demo PINs.
+
+## Resume session — Phase 8 and 9
+
+Baseline build, 20 unit checks and 11 MySQL scenarios passed. Applied additive migration 036 for durable delivery attempts. Added worker lease recovery and admin callback inspection/resend. The concurrent-worker regression initially exposed a MySQL deadlock during claim. Restricted READ COMMITTED to the claim transaction and reran all 12 MySQL scenarios twice successfully. Local Test only.
+
+- Phase 8 files include server/deliveries.ts, server/delivery-admin.ts, server/sql.ts, web/src/Deliveries.tsx and tests/upmind.integration.ts. Verified paired worker claims, lease expiry, exact delay boundaries, eight attempts, 401 handling, timeout after storage, admin and CSRF restrictions, unchanged payload, one audited resend under contention and retained history. The admin screen displays callback delivery and refund status independently.
+- Phase 9 files include server/receipts.ts, server/admin.ts, web/src/ReceiptPanel.tsx, web/src/main.tsx and web/src/Admin.tsx. Added photo preview, progress, retry, current receipt status, replacement after dispute, settlement locking, admin comparison fields, single-partner totals, batch totals and simulated transfer confirmation. Admin sections now remount separately to avoid stale results across tabs.
+- tests/outlets.integration.ts covers unauthorized status access, disputed replacement, concurrent uploads, competing reviews and blocked stale decisions. tests/db.integration.ts verifies two different administrators racing to reserve the same three redemptions. Bills of ৳400, ৳500 and ৳900 reconciled to ৳1,400 payable and ৳400 paid by customers.
+- Repeated runs hit the shared loopback OTP throttle. Updated test fixtures to use fictional addresses through a temporary loopback proxy configuration and fresh partner accounts. No application rate limits changed. scripts/browser-check.ts now starts a temporary server with the built UI.
+- Final checks passed — npm run build, npm test (20/20), npm run test:db (12/12), npm run test:browser, npm run test:browser:phase3 and npm run test:browser:phase6. Chromium covered upload interruption and retry, admin receipt and payout screens, and delivery history at 320, 375, 390, 768 and 1440 px. The manual resend race was exercised via HTTP. Mobile Safari, physical camera, external billing, communications, payment and deployment remain unverified.
+- See docs/operations.md for recovery and rollback. Test preview on port 3001. Keep Live locked.
+
+## Phase 9 continuation — transfer evidence and reconciliation
+
+Verified baseline build, 20 unit checks and 12 MySQL scenarios. Existing paid batches have a recording timestamp but no transfer date or private proof. Preserve those historical records. Require proof and a Bangladesh calendar date for new Test payment confirmations. Record corrections as separate entries after payment.
+
+Phase 9 checks passed with migrations 037 and 038. server/db.ts sets the MySQL session to UTC after the date boundary regression exposed a six-hour offset. server/payments.ts handles private proof, payment confirmation and adjustments. server/history.ts, VisitHistory.tsx, Admin.tsx and main.tsx support filtered partner statements and receipt links. The expanded Chromium flow confirmed the receipt link, upload retry, admin approval, proof submission and paid partner statement. Starting local-only Phase 10 configuration and inbox improvements.
+
+### Phase 10 local settings and final verification
+
+- Applied 039. server/settings.ts and DeliverySettings.tsx add administrator-only SMTP and SMS configuration, recent sign-in checks, revision conflicts, encrypted secret retention, redacted audits and fixed example messages. No provider connections. scripts/inbox.ts accepts an optional address to isolate active Test login codes. An unknown fixture returned no code.
+- Passed npm run build, npm test (20/20), npm run test:db (13/13), npm run test:browser, npm run test:browser:phase3 and npm run test:browser:phase6. tests/settings.integration.ts rolls back fictional configuration changes. Database coverage also includes competing proof submissions, rejection of missing/invalid images, protected proof access, stale corrections, filtered totals, and original payment preservation. The browser checks include the receipt link in an authenticated customer session, payment proof and partner statement. Logged-out receipt link continuation and physical device behavior remain unverified.
+- Restarted the Test preview on port 3001. See docs/operations.md for backup and rollback steps. The private API guide and published signature vector, real provider contracts, billing enforcement, retention schedule and Enhance staging verification remain outstanding. No external deliveries or funds moved.
+
+## Phase 10 continuation — templates and isolated recovery
+
+Baseline verified with npm run build, npm test (20), npm run test:db (13) and all three Chromium scripts. The existing settings screen has static examples. Add local template revisions and fixed-destination previews, then rehearse backup and recovery using disposable fictional records. Keep Live disabled and Upmind as sole ready-email sender.
+
+### Phase 10 results
+
+- Applied additive migration 040. server/templates.ts, server/admin.ts and web/src/DeliverySettings.tsx provide template validation, example previews, revision locking, recent administrator authentication and redacted audits. Login, contact, outlet, invitation, redemption and payment paths render messages before enqueue. The ready email remains upstream. No external endpoint was enabled.
+- server/callback.ts and server/deliveries.ts build a JSON POST Request for a fictional HTTPS URL, set the specified user agent, reject redirects and use a ten-second abort signal. Only the in-memory receiver consumes it. Fixture controls are excluded from the HTTP body. Verified 500 then 200 at 60 seconds, unchanged signed payload, timeout after storage and deduplication. Actual TLS, redirect and network timeout behavior are unverified.
+- scripts/browser-check.ts covers template preview validation at 320 px, scoped statement notification and receipt-link continuation through partner login. The historical logged-out link gap is now covered for an assigned partner.
+- scripts/restore-drill.mjs passed twice on disposable local MySQL. The final drill matched 40 migration records, table counts, evidence hashes, payment and callback data. The restored ৳400 bill consumed the ৳500 voucher, paid ৳400 in Test, left ৳0 due and forfeited ৳100. Two worker restarts processed zero jobs and the restored monitoring check passed.
+- Final npm run build, npm test (22/22), npm run test:db (15/15), npm run test:browser, npm run test:browser:phase3, npm run test:browser:phase6 and npm run test:restore passed. Test server restarted and /api/ready returned ready on port 3001.
+- npm run check:operations exited 1 in the existing local Test database. All 46 failures matched deliberate fixture markers, comprising 29 retry exhaustion and 17 invalid signature jobs. Zero failed redemption-key jobs, expired leases or failed refund sync rows. Local storage was writable with 22% free. No records cleared or alerts suppressed.
+- docs/operations.md covers thresholds, recovery and rollback. The previous release was unavailable for a full version rollback rehearsal. No real provider, private published HMAC vector, physical device, billing enforcement or Enhance environment was verified. Keep Live disabled.
+
+## Local development sign-in
+
+Enabled LOCAL_DEMO_ADMIN in the ignored local .env only. The example defaults to false. Migration 041 distinguishes direct local demo sessions from verified sessions. server/local-admin.ts and server/auth.ts restrict the shortcut to the seeded admin@example.test account on the configured Test loopback origin, reject proxy requests and check access again on each session use. web/src/main.tsx supports one click or email submission. Administrator privileges are available to anyone who can use this local preview. Never enable the flag on shared machines or deployments.
+
+Verified build, npm test (22), npm run test:db (16), npm run test:browser and npm run test:browser:demo. Verified the restarted port 3001 server reports the shortcut enabled. No OTP or MFA enrollment was changed. To disable, set LOCAL_DEMO_ADMIN=false and restart. Before rolling back to an older build revoke all sessions whose auth_channel is local_admin, since older versions lack the session guard. Keep migration 041.
+
+## Admin dashboard redesign
+
+- Replaced the shared customer layout with the dedicated admin workspace in web/src/Admin.tsx, Dashboard.tsx, AdminShared.tsx, Records.tsx and admin.css. Added grouped navigation, mobile menu, bookmarkable sections, workload counts, date ranges, summary metrics, activity chart, receipt breakdown and recent redemptions. Inter and Lucide are bundled locally.
+- server/overview.ts and server/admin.ts read Test aggregates and support database-wide search, status filtering and ten-row pages in the main directories. The original partner selector still uses the existing 200-row list endpoint. Customer records now exclude non-customer accounts. Receipt and payment actions have a per-record reason and expandable details. Partner directory, branch configuration and team access have separate views. Redemptions preserve existing filters and export. No schema or settlement changes.
+- Build, 22 unit checks, 16 MySQL scenarios and four Chromium scripts passed (test:browser, test:browser:demo, test:browser:phase3, test:browser:phase6). The demo flow checks all 11 sections at 320, 390, 768 and 1280 px and the overview at additional widths through 1440 px. Verified the restarted local server on port 3001 through admin login, overview, customer search and logout. Screenshots in docs/screenshots. Physical mobile devices and Safari remain untested.
+- Roll back server and frontend as a pair to a compatible build with migration 041 session checks. No Live changes.
+
+## Green and white admin tables
+
+- Updated the admin shell, charts and controls to dark green and white. AdminTable.tsx provides semantic desktop tables, mobile records, pagination and native modal dialogs. Records, partner invitations, delivery attempts, recent redemptions and the full Redemptions page share the table and dialog pattern. Payout selection moved to New payout.
+- Redemptions.tsx and server/history.ts provide sortable pages, status selectors, advanced filters, full financial summaries, private receipt links, reference copy and filtered export. Customer names and receipt IDs are restricted to admins. Preserved independent partner/customer history. Short reference and Bengali text search now have MySQL regression coverage after a failed short-reference test revealed the invoice charset issue.
+- Build, 22 unit tests, 16 MySQL scenarios and four Chromium flows passed. Verified detail dialogs, filtered search, sorting, mobile layout and receipt/payout workflows. Restarted Test on port 3001 and checked the displayed short reference against the same record. Screenshots in docs/screenshots/redemptions-desktop.png, redemptions-mobile.png and redemption-details.png. Physical devices and Safari remain unverified. No schema changes. Restore a compatible server and web build together for rollback.
+
+## Phase 10 local rollback and test isolation, 2026-12-16
+
+The baseline build, 22 unit tests, 16 database tests and four browser suites passed. No earlier Git release was available. Preserved the pre-change build locally before updating readiness. The initial regression run used the configured Test database. Existing synthetic records and alerts were left intact.
+
+- Added migration checks in `server/readiness.ts` and `server/app.ts` with HTTP regressions in `tests/http.test.ts`. The preview restarted successfully on port 3001 with readiness healthy, local sign-in enabled and Live locked.
+- Added `scripts/archive-release.mjs`, `scripts/release.mjs` and `scripts/release-smoke.mjs`. Extended `scripts/restore-drill.mjs`, package commands, README and the operations guide. Invalid archive paths and identical builds were rejected.
+- `npm run build` and `npm run test:isolated` passed with 23 unit tests, 16 database scenarios and four Chromium suites including five viewport widths. Isolated runs use temporary data, recovery files and screenshots.
+- `npm run test:rollback -- 38ad6272f41c1be65282991a5d24dc8459709c60b290bfcf55fda89f05e0495d` passed on a disposable MySQL instance. Both builds loaded the dashboard with demo access disabled. All 41 migration records, table counts, two image hashes, payment and callback details and delivery states matched. The ৳500 voucher settled ৳400 with zero due and ৳100 forfeited. The archived worker and both candidate worker restarts processed zero jobs. The restored operations check had no alerts.
+- This exercise shares one dependency installation and schema. Still required are an actual retained staging release, Enhance access, approved provider contracts and the private Upmind guide. No real messages, callbacks, payments or deployment occurred.
+
+## Phase 10 local provider and callback checks, 2026-12-16
+
+Verified the baseline with the build, 23 unit tests, 16 database scenarios, four Chromium suites and a disposable restore. The separate Upmind guide, provider contracts and Enhance staging access remain unavailable.
+
+- Updated `server/settings.ts`, `server/provider-check.ts`, `server/templates.ts` and `web/src/DeliverySettings.tsx`. Admin checks validate saved configuration, open the encrypted Test credential, render the saved sign-in template and record a redacted success audit. The action accepts only channel and revision and uses no external connection.
+- Added development-only SMTP packages and types in the package manifests. Added `tests/loopback.ts`, `tests/providers.test.ts` and `tests/callback-network.integration.ts`. Local TLS and STARTTLS accepted a fictional login and rejected incorrect authentication. The sample SMS receiver accepted one delivery across a 503 and 202 retry. The HTTPS callback fixture blocked a redirect, rejected a bad signature and stored two valid submissions once. No deployed endpoint was contacted.
+- Extended settings and outlet integration tests, browser checks and the restore drill. Fixed a stalled SMTP listener and corrected an unrelated template audit count accidentally changed during test editing. The final `npm run build && npm run test:isolated` passed 26 unit and protocol tests, 17 MySQL scenarios and four Chromium suites. Both saved-settings actions ran at 320 pixels. The restore matched encrypted settings, 41 migrations, file hashes, the ৳400 settlement against ৳500, callback and queue. Two worker restarts processed zero jobs.
+- Updated README and operations instructions. Restarted the loopback preview and verified readiness, demo availability and Live lock. No migration was required. The previous rollback archive has a different dependency lockfile, so the shared-dependency rollback was not repeated. A staging rehearsal with independent dependencies is still required.
+
+## Development request review · 16 December 2026
+
+Reviewed all 17 sections of the attached development request, the local skill and roadmap, prior implementation and migrations. See [requirements review](requirements-review.md) for the acceptance matrix, implementation choices and outstanding decisions.
+
+- Implemented admin voucher grant, revoke and expire operations, customer name corrections, partner profile payouts, date selection, reports, guarded local Test Inbox, integrations and direct outlet navigation. Added admin-only contact and voucher fields to redemption details, filtering and export. Partner history omits those fields.
+- Added banner uploads with authenticated customer reads, descriptions, percentage caps and payment threshold metadata, Dhaka dates, opening hours, nearby suggestions, auditable business-manager assignment, branch creation, expanded acknowledgement, separate rejection and resubmission, immediate confirmation links, scheduled reminders and fixed-recipient samples. Changes span the server and React modules, scripts and tests.
+- Migrations 042–048 passed on disposable schemas and were applied locally after stopping the preview and running `node scripts/backup-local.mjs`. Private SQL and file snapshot retained in ignored storage. Resolved an initial timestamp column collision and a concurrent grant replay visibility race. Manual grants use a separate Test namespace with no Upmind callback.
+- `npm run build`, `npm run test:isolated` and `npm run test:rollback -- e7b7ab7e26ae224305dd3c3d38a4665d57b957eda493a6380e6b761eed44068b` passed. Verified 27 unit/protocol tests, 17 MySQL scenarios, four Chromium suites, 48 migrations, two evidence hashes, restored ledger and callback, and zero worker replays. The rollback used a compatible local build with the same schema and dependencies. Also checked six screens on the running preview at widths 320, 390, 768 and 1440.
+- Local operations initially reported overdue jobs and 60 historical failures. `npm run worker` processed 31 local jobs. The subsequent operations check reported zero overdue seconds, expired leases and failed refunds, but returned nonzero for the 60 retained failures. Aggregate checks showed 36 injected email failures and 24 Upmind jobs with fixture keys. No Live switch, real messages, transfers or refund actions were enabled.
+
+## Workflow clarification and rollback
+
+The coffee code example describes the desired workflow within the existing campaign. Removed the separate shop manager, code issuance and redemption routes, SMS adapter, UI, configuration and feature tests. Retained applied migrations 049 and 050 under the forward-only migration policy. Both unused tables and the separate SMS queue contained zero records. Campaign partners, outlets, vouchers and settlements remain unchanged.
+
+Verified the build and isolated suite with 27 unit and protocol tests, 17 database scenarios, four Chromium suites and a successful restore. The removed endpoints returned 404. The dashboard and branch QR routes returned 200. The original flow uses customer login, eligible branches, bill entry, acknowledgement and cashier confirmation. SMS stays local in Test.
+
+## Customer email after Upmind issuance
+
+Enabled app-owned email simulation in this local Test workspace. The default v1 owner remains Upmind. Newly issued Upmind vouchers queue a single local ready email with the actual coupon, offer, Bangladesh expiry, dashboard link and separate OTP instructions. Approval uses the same transaction. Replays preserve the original voucher without queuing a duplicate. The v1 response and remaining login, outlet selection, redemption and settlement steps are unchanged.
+
+Build and isolated restore passed with 27 unit and protocol tests, 17 database scenarios, four Chromium suites, 50 migrations and zero jobs on two worker restarts. Verified default sender suppression, local delivery, coupon and sign-in link in the inbox dialog, customer OTP, ৳400 against ৳500, receipt and settlement. Reloaded local preview and confirmed readiness and Test mode. No external mail sent. Live sender ownership and payment contract remain open as documented in operations.
+
+## Customer dashboard and staff sign-in
+
+Customer sign-in shows one OTP field. The staff page at /staff includes administrator MFA and the local demo admin shortcut. The customer dashboard presents branded coupon cards, redemption actions, a compact redemption history with receipt access and a contact profile. Verified phone numbers take priority over the labeled invoice number.
+
+Verified the build, 27 unit and protocol tests, 17 database scenarios, four Chromium suites and the isolated restore. Customer checks covered widths of 320, 390, 768 and 1440 pixels, coupon redemption, receipt access from history and the invoice phone label. Reloaded the preview and verified the staff route and readiness.
+
+## Outlet selection and cashier phone matching
+
+Redemption groups branch QR scanning, branch code entry and nearby search in a responsive outlet picker. Location is requested on demand. The cashier preview shows the confirmation ID and the last four digits from the verified contact or the voucher invoice, labeled by source. Branch membership still controls partner access.
+
+Build and isolated regression passed, including 27 unit and protocol tests, 17 database scenarios, four Chromium suites and restore. Browser tests covered five outlet-picker widths, simulated QR scanning, permission fallbacks and redemption. The local preview reported ready after reload.
+
+## Cashier approval layout and phone reference
+
+The customer and branch cashier see the full phone followed by the confirmation UUID. Staff can paste that reference or enter the UUID alone. A pasted phone must match the confirmation preview. Verified contact numbers take precedence over labeled invoice numbers. Approvals still use the existing scoped UUID endpoint.
+
+The redeem panel fills its dashboard container. Manual branch entry uses one row. Cashier approval groups the bill, discount and customer payment, displays the reference and expiry together, and gives PIN entry its own area. Verified the build, 27 unit and protocol tests, 17 database scenarios, four browser suites and isolated restore. Approval fit 320, 390, 768 and 1440 pixel viewports. Local preview readiness passed.
+
+## Branch redemption queues and POS receipt codes
+
+Migration 051 assigns a unique numeric sequence to each voucher, including existing records. Its base-36 display starts at four characters after HC- and expands as needed. New voucher emails use that code. Existing vouchers retain their original code in details. The customer, branch queue, verified shop SMS, redemption history and receipt view share the POS code. Cashiers enter it in the shop's POS receipt field manually.
+
+Pending requests appear under the cashier's assigned active branches. Queues refresh every five seconds. A new request for the same voucher supersedes earlier requests. Shop SMS and the intent are saved in the same transaction. Customer screens detect partner approval and open the matching receipt. Test delivery stays local.
+
+Verified the build, 27 unit and protocol tests, 17 database scenarios, four Chromium suites and a restore with 51 migrations. Two separate browser sessions exercised customer request, partner review and approval, and matching receipt codes. Branch-scope tests covered an unrelated partner and a customer. Applied migration 051 to the local Test preview and verified readiness.
+
+## Dashboard navigation and copy
+
+Customers open on Vouchers and can switch to Redemptions or Profile. Partners open on Pending redemptions and can switch to Statement, Branches or Profile. Each section has a bookmarkable URL. Staff sign-out returns to staff sign-in. The admin sidebar groups campaign operations, people and branches, redemption and settlement, and system administration. The overview links to the four work queues with their current counts.
+
+Used the local unslop skill for sign-in and receipt copy. The build passed along with 27 unit and protocol tests, 17 database scenarios, four Chromium suites and the restore drill. The local preview served the updated build.
+
+## Admin partner directory
+
+Partners now has three bookmarkable views. Directory lists businesses and opens Add partner in a dialog. Branches lists locations with search and pagination. Select a row to edit its settings or choose Add branch to register a location. The branch form preselects the business just created in the directory. Team access lists invitations and branch memberships, with a separate invitation dialog. The old Outlets link opens Branches.
+
+Verified partner creation, default partner selection, branch creation, the old Outlets link, branch editing and invitations in Chromium. Build, 44 automated tests, four browser suites and restore passed. Reloaded the local preview.
+
+## Partner profiles and branch contacts
+
+Administrators can register a partner and its first branch together. Selecting the partner shows its branch names, addresses, generated codes, status and administrator contacts. Edits and confirmed removals run through the partner record. Removal archives the directory entry and closes affected branches to redemption while retaining historical records. Contact details are stored separately from verified login and shop SMS numbers. Explicit invitations grant access after email verification. The branch editor no longer asks for hours or coordinates. Existing coordinates remain available for nearby search.
+
+Applied migrations 052–054 in Test. Verified creation, edits, scoped removal, second-branch creation through the profile and the simplified branch editor. The build, 27 unit and protocol tests, 17 database scenarios, four Chromium suites and restore passed. Local readiness passed.
+
+## Browsing large partner directories
+
+Each partner opens on a dedicated page with a bookmarkable link. Branch search covers name, address, code and administrator contact. Status filters and page sizes of 10, 25 and 50 keep long lists manageable. Single-record dialogs handle editing and removal. Partner invitations accept up to 200 assigned branches.
+
+The isolated browser test used 100 locations and checked reload, filtering, pagination and editing on page two. Widths of 320, 390, 768 and 1440 pixels passed overflow checks. Build, 27 unit and protocol tests, 17 database scenarios, four browser suites and the restore drill passed. The local preview reported ready.
