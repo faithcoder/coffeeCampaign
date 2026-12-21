@@ -108,6 +108,20 @@ try{
  assert.deepEqual(JSON.parse(app('dist/server/check-operations.js','restored')).alerts,[]);
  if(isolated){
   // Keep screenshots, recovery artifacts and synthetic failure cases out of the preview.
+  // Exercise the hosted Test startup checks against the restored, socket-only database.
+  const operator=await mysql.createConnection({socketPath,user:'root'});
+  const password=key();
+  try{
+   await operator.query("CREATE USER 'cafe_check'@'localhost' IDENTIFIED BY ?",[password]);
+   await operator.query("GRANT SELECT ON restored.* TO 'cafe_check'@'localhost'");
+  }finally{await operator.end()}
+  const staging=run(process.execPath,['scripts/enhance-check.mjs'],{encoding:'utf8',env:{
+   ...env,APP_URL:'https://cafe.eyhost.top',NODE_ENV:'production',LOCAL_DEMO_ADMIN:'false',
+   HOST:'127.0.0.1',PORT:'3001',TRUSTED_PROXY_CIDRS:'127.0.0.1/32',
+   TEST_DATABASE_URL:'mysql://cafe_check:'+password+'@localhost/restored',TEST_STORAGE_ROOT:root+'/restored'
+  }});
+  assert.deepEqual(JSON.parse(staging).alerts,[]);
+  console.log('Enhance Test preflight passed against restored MySQL.');
   const workspace=root+'/workspace';
   await mkdir(workspace+'/private',{recursive:true});
   for(const entry of ['package.json','tsconfig.json','scripts','server','migrations','dist','tests','web']){

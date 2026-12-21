@@ -39,6 +39,9 @@ test('Managed outlets enforce ownership, revision, PIN rotation, shop OTP, expir
   assert.equal((await call('/partner/pending',customer)).status,403);
   const [notification]=await rows(db,'SELECT payload FROM delivery_outbox WHERE delivery_key=?',['intent:'+intent.id]);
   assert.ok(notification.payload.message.includes(intent.pos_code));
+  assert.equal(notification.payload.to,phone);
+  assert.ok(notification.payload.message.includes('Outlet Test'));
+  assert.ok(notification.payload.message.includes(phone+' (unverified)'));
   const preview=await call('/intents/'+intent.id,partner);
   assert.equal(preview.status,200);
   assert.equal(preview.data.customer_phone,phone);

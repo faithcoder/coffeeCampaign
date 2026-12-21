@@ -49,3 +49,11 @@
 .posCode{display:block;font:700 1.6rem/1.5 ui-monospace,monospace;letter-spacing:.05em;color:#124838}.receiptCode{background:white;border-radius:12px;padding:16px;margin:16px 0}
 .partnerHome{max-width:1080px;padding-block:clamp(28px,5vw,60px)}.partnerHome .dashboardTitle{font-size:clamp(36px,5vw,58px);margin-block:12px}.partnerHome .intro{font-size:1rem}.partnerLinks{display:flex;flex-wrap:wrap;gap:8px;margin:20px 0}.partnerLinks a{color:#214d3e;text-decoration:none;background:white;border:1px solid #cbd8cf;border-radius:8px;padding:12px 16px;font-weight:650}.partnerLinks a:first-child{background:#173b32;color:white}.partnerHome .visitLog,.partnerHome .outletManagement{background:white;border:1px solid #d0ded5}
 .workspaceNav{display:flex;flex-wrap:wrap;gap:4px;border-bottom:1px solid #c4d5c9;margin:12px 0 24px}.workspaceNav a{display:inline-flex;align-items:center;min-height:44px;padding:8px 14px;color:#405c4c;text-decoration:none;border-bottom:3px solid transparent}.workspaceNav a[aria-current="page"]{color:#123e2f;border-color:#216442;font-weight:700}.workspaceNav a:hover{background:#eaf2ed}.workspaceNav+section,.workspaceNav+.profileCard{margin-top:0}
+.branchSearch label{margin-bottom:8px}
+.branchSearch p[role=status]{font-size:14px;margin:8px 0}
+.branchMatches{max-height:260px;overflow:auto;border-radius:10px}
+.branchMatches button{width:100%;margin:0;display:flex;align-items:center;gap:12px;text-align:left;background:white;color:#173b32;border:0;border-bottom:1px solid #d4dfd7;border-radius:0;padding:14px 10px}
+.branchMatches button:is(:hover,[aria-pressed=true]){background:#eef6ef}
+.branchMatches button:focus-visible{outline-offset:-3px}
+.branchMatches span{flex:1;min-width:0}
+.branchMatches small{display:block;color:#496656;font-weight:400;margin-top:4px}

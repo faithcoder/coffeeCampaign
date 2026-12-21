@@ -25,8 +25,8 @@ export async function createIntent(pool:Pool,userId:string,voucherId:string,outl
   if(outlet.phone_verified){
    const [customer]=await rows(db,'SELECT name FROM users WHERE id=?',[userId]);
 
-   const maskedPhone=contact?`…${String(contact.value).slice(-3)}`:'phone not verified';
-   await enqueueMessage(db,`intent:${id}`,'sms',{to:outlet.phone,template:'shop_verification',name:customer?.name||'Customer',phone:maskedPhone,amount:(totals.partnerPayable/100).toFixed(2),intentId:id,posCode:code});
+   const phone=contact?.value||(voucher.phone_unverified?voucher.phone_unverified+' (unverified)':'phone unavailable');
+   await enqueueMessage(db,`intent:${id}`,'sms',{to:outlet.phone,template:'shop_verification',name:customer?.name||'Customer',phone,amount:(totals.partnerPayable/100).toFixed(2),intentId:id,posCode:code});
   }
   return {id,pos_code:code,customer_phone:contact?.value||voucher.phone_unverified||null,phone_verified:!!contact,acknowledgement,totals,expiresAt:new Date(Date.now()+300000).toISOString(),sms:outlet.phone_verified?'queued':'unavailable'};
  });

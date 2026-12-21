@@ -7,13 +7,13 @@ import {rows,transaction,HttpError,type Database} from './sql.js';
 
 type Channel='email'|'sms';
 type Fields=Record<string,string>;
-const example={code:'000000',name:'Demo Customer',phone:'…123',amount:'400.00',url:'https://example.test/dashboard'};
+const example={code:'000000',name:'Demo Customer',phone:'01700000000',posCode:'HC-7K4M',amount:'400.00',url:'https://example.test/dashboard'};
 const definitions=[
  {name:'email_login',label:'Email sign-in',channel:'email',body:'Your verification code is {code}. It expires in five minutes.'},
  {name:'sms_login',label:'SMS sign-in',channel:'sms',body:'Your verification code is {code}. It expires in five minutes.'},
  {name:'verify_phone',label:'Phone verification',channel:'sms',body:'Your phone verification code is {code}.'},
  {name:'verify_shop_phone',label:'Branch phone verification',channel:'sms',body:'Your branch verification code is {code}.'},
- {name:'shop_verification',label:'Shop verification',channel:'sms',body:'{name} ({phone}) is requesting a voucher discount of {amount} BDT. Confirm the displayed reference at the counter.'},
+ {name:'shop_verification',label:'Shop verification',channel:'sms',body:'{name}, {phone}. Requested discount BDT {amount}.'},
  {name:'voucher_expiry',label:'Voucher expiry reminder',channel:'email',body:'Your voucher expires within 24 hours. Check the expiry time and participating branches. {url}'},
  {name:'redemption_success',label:'Successful redemption',channel:'email',body:'Your voucher was redeemed for BDT {amount}. Upload your receipt or review the visit. {url}'},
  {name:'receipt_reminder',label:'Receipt reminder',channel:'email',body:'Sign in to upload your receipt or check its review status. {url}'},
@@ -31,7 +31,8 @@ export function render(name:string,body:string,fields:Fields){
  if(!body.trim()||body.length>1000||/[{}]/.test(body.replace(/\{[a-z]+\}/g,''))||
     tokens(body).sort().join()!==expected.join()||expected.some(t=>!fields[t.slice(1,-1)]))
   throw new HttpError(422,'invalid_template','Use each required placeholder exactly once.');
- return body.replace(/\{([a-z]+)\}/g,(_,key:string)=>fields[key]);
+ const text=body.replace(/\{([a-z]+)\}/g,(_,key:string)=>fields[key]);
+ return name==='shop_verification'&&fields.posCode?text+' POS voucher '+fields.posCode+'.':text;
 }
 
 export async function sampleLogin(db:Database,channel:Channel){
@@ -48,7 +49,7 @@ export async function enqueueMessage(db:Database,key:string,channel:Channel,payl
  const message=render(name,saved?.body??spec.body,payload);
  // Only the rendered text needs customer details. Keep the existing inbox contract.
  const {name:customer,phone,amount,...rest}=payload;
- await enqueue(db,key,channel,{...rest,message:payload.posCode?message+' POS voucher '+payload.posCode+'.':message,templateRevision:saved?.revision??0});
+ await enqueue(db,key,channel,{...rest,message,templateRevision:saved?.revision??0});
 }
 
 const edit=z.object({body:z.string().trim().min(1).max(1000),revision:z.number().int().nonnegative()}).strict();

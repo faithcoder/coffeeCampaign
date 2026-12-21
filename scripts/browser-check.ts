@@ -49,7 +49,12 @@ try{
  }
  await page.setViewportSize({width:390,height:844});
  await page.getByRole('link',{name:'Vouchers',exact:true}).click();
- await page.getByRole('button',{name:'Redeem',exact:true}).click();const branch=await page.locator('select option').nth(1).getAttribute('value');await page.getByLabel('Choose your branch').selectOption(branch!);
+ await page.getByRole('button',{name:'Redeem',exact:true}).click();
+ await page.getByLabel('Search café, area or branch').fill('Banani Garden');
+ const result=page.locator('.branchMatches button').filter({hasText:'Garden Coffee'});
+ const branch=await result.getAttribute('data-branch');
+ await result.click();
+ await page.locator('.chosenOutlet').filter({hasText:'Banani'}).waitFor();
  await page.getByLabel('Final bill (BDT)').fill('400');await page.getByRole('checkbox').check();await page.getByRole('button',{name:'Review with cashier'}).click();await page.getByRole('heading',{name:'Cashier confirmation'}).waitFor();await page.locator('.approvalRef code').filter({hasText:/HC-[A-Z0-9]{4,}/}).waitFor();
  for(const width of [320,390,768,1440]){
   await page.setViewportSize({width,height:844});
@@ -156,7 +161,7 @@ try{
  await page.getByText('Use each required placeholder exactly once.').waitFor();
  await page.getByLabel('Message text').fill('{name} ({phone}) · BDT {amount}');
  await page.getByRole('button',{name:'Preview with sample data'}).click();
- await page.getByText('Demo Customer (…123) · BDT 400.00').waitFor();
+ await page.getByText('Demo Customer (01700000000) · BDT 400.00 POS voucher HC-7K4M.').waitFor();
  await page.setViewportSize({width:320,height:844});
  if(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth))throw new Error('Template form overflow');
  await openAdmin('Deliveries');

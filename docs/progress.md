@@ -250,3 +250,9 @@ Applied migrations 052–054 in Test. Verified creation, edits, scoped removal, 
 Each partner opens on a dedicated page with a bookmarkable link. Branch search covers name, address, code and administrator contact. Status filters and page sizes of 10, 25 and 50 keep long lists manageable. Single-record dialogs handle editing and removal. Partner invitations accept up to 200 assigned branches.
 
 The isolated browser test used 100 locations and checked reload, filtering, pagination and editing on page two. Widths of 320, 390, 768 and 1440 pixels passed overflow checks. Build, 27 unit and protocol tests, 17 database scenarios, four browser suites and the restore drill passed. The local preview reported ready.
+
+## Searchable branches and Enhance Test preparation
+
+The redemption screen filters eligible branches by partner, name, code and address. Search results show locations and available distances. The shop SMS includes the short POS code, customer name and full verified number, with an explicitly unverified invoice fallback. The template preview uses fictional details.
+
+Added setup:enhance, check:enhance and docs/enhance.md for cafe.eyhost.top. The build, 27 unit tests, 17 database scenarios, four Chromium suites and 54-migration restore passed. Enhance preflight passed against the isolated restored database. The separate local development queue reported 60 failed deliveries and overdue work. The subdomain did not resolve during verification. External delivery and hosted deployment remain unverified.
