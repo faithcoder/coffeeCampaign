@@ -169,20 +169,20 @@ export function Records({page,api,create,changed}:{page:string,api:Api,create:bo
    <label>Email<input type="email" defaultValue={repeat?.email} readOnly={!!repeat} onChange={()=>setCheck('')} name="email" maxLength={254} required/></label>
    <label>Mobile number<input name="phone" type="tel" defaultValue={repeat?.phone} required placeholder="01712345678" maxLength={30}/></label>
    <small>Eligible customers verify their mobile number with a code on first sign-in.</small>
-   <label className="check"><input type="checkbox" checked={custom} disabled={busy} onChange={e=>{setCustom(e.target.checked);setCheck('');setError('')}}/><span>Use a custom invoice for an exceptional voucher</span></label>
-   {custom?<div className="summary wrap">
-    <p>This skips Upmind payment validation. The customer will see the CUSTOM: prefix.</p>
-    <label>Custom invoice number<input name="invoiceNumber" required minLength={3} maxLength={57} pattern="[A-Za-z0-9_.#\/\-]{3,57}" placeholder="EX-2026-001"/></label>
-    <label>Reason for exception (internal only)<input name="exceptionReason" required minLength={3} maxLength={255} placeholder="Customer goodwill adjustment"/></label>
-   </div>:<>
-   <label>Invoice number<input name="invoiceNumber"  onChange={()=>setCheck('')} minLength={3} maxLength={64} required placeholder="A-INV-123456"/></label>
-   <button type="button" className="quiet" disabled={busy} onClick={async e=>{
+   <label>{custom?'Custom invoice number':'Invoice number'}<input key={String(custom)} name="invoiceNumber" onChange={()=>setCheck('')} minLength={3} maxLength={custom?57:64} required placeholder={custom?'EX-2026-001':'A-INV-123456'}/></label>
+   <div style={{display:'flex',alignItems:'center',gap:14,flexWrap:'wrap'}}>
+   <button type="button" className="quiet" disabled={busy||custom} onClick={async e=>{
     const fields=new FormData(e.currentTarget.form!);
     setBusy(true);setCheck('');setError('');
     try{setCheck((await api('/admin/customers/check-invoice',{email:fields.get('email'),invoiceNumber:fields.get('invoiceNumber')})).message)}
     catch(e){setError((e as Error).message)}finally{setBusy(false)}
-   }}>Check invoice</button>
-   {check&&<p role="status">{check}</p>}</>}
+   }}>Check Invoice</button>
+   <label className="check"><input type="checkbox" checked={custom} disabled={busy} onChange={e=>{setCustom(e.target.checked);setCheck('');setError('')}}/><span>Custom Invoice</span></label>
+   </div>
+   {custom?<div className="summary wrap">
+    <p>Upmind validation is off. The customer will see the SPECIAL: prefix.</p>
+    <label>Reason for exception (internal only)<input name="exceptionReason" required minLength={3} maxLength={255} placeholder="Customer goodwill adjustment"/></label>
+   </div>:check&&<p role="status">{check}</p>}
    <label>Campaign<select required name="campaignId"><option value="">Choose an active campaign</option>{options.map(o=><option key={o.id} value={o.id}>{o.name} · {money(o.face_poisha)} · {o.validity_days} days</option>)}</select></label>
    {!options.length&&<p role="alert">Activate a campaign with a participating branch first.</p>}
    <label className="check"><input key={String(custom)} type="checkbox" required name="confirmed"/><span>{custom?'I approve issuing this voucher without Upmind payment verification and have checked the recipient details.':'I verified the paid invoice, campaign eligibility and recipient details.'}</span></label>

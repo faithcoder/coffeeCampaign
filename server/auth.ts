@@ -51,7 +51,7 @@ export function authRouter(pool:Pool){
   const {id:userId,hash:credential}=await authenticateStaff(pool,email,password);
   if(superLogin!==(email===owner))throw new HttpError(401,'invalid_login','Check your sign-in page.');
   const session=await transaction(pool,async db=>{
-   const [current]=await rows(db,'SELECT password_hash FROM staff_credentials WHERE user_id=? FOR UPDATE',[userId]);
+   const [current]=await rows(db,"SELECT c.password_hash FROM staff_credentials c JOIN users u ON u.id=c.user_id WHERE c.user_id=? AND u.email=? AND u.role='admin' FOR UPDATE",[userId,email]);
    if(current?.password_hash!==credential)throw new HttpError(401,'invalid_login','Password changed. Sign in again.');
    await audit(db,userId,superLogin?'owner.sign_in':'admin.password_login',userId);
    return createSession(db,req,userId,'email',false,superLogin,true);
@@ -128,7 +128,7 @@ export function authRouter(pool:Pool){
    }
    const [user]=otp.channel==='phone'
     ?await rows(db,"SELECT u.* FROM users u JOIN contacts c ON c.user_id=u.id WHERE c.kind='phone' AND c.value=? AND u.role<>'admin'",[otp.email])
-    :await rows(db,'SELECT * FROM users WHERE email=?',[otp.email]);
+    :await rows(db,'SELECT * FROM users WHERE email=? FOR UPDATE',[otp.email]);
    if(!user||phone&&user.id!==phone.id)return null;
    const otpOnly=user.role==='admin'&&otp.channel==='email'&&testAdminOtpOnly(user.email);
    if(otpOnly)await audit(db,user.id,'admin.test_email_otp',user.id);

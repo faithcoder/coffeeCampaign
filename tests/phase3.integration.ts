@@ -205,7 +205,7 @@ test('Password administrators manage staff, settings and manual vouchers',{skip:
   assert.equal((await h.call('/admin/customers',approved,regular)).status,403);
   const special=await h.call('/admin/customers',approved,admin);
   assert.equal(special.status,201,JSON.stringify(special.data));
-  assert.equal(special.data.invoiceNumber,'CUSTOM:'+exception.invoiceNumber.toUpperCase());
+  assert.equal(special.data.invoiceNumber,'SPECIAL:'+exception.invoiceNumber.toUpperCase());
   assert.equal((await h.call('/admin/customers',{...approved,invoiceNumber:approved.invoiceNumber.toLowerCase()},admin)).status,409);
   const [custom]=await rows(h.db,'SELECT r.eligibility,v.source,v.id FROM invoice_requests r JOIN vouchers v ON v.request_id=r.id WHERE invoice_number=?',[special.data.invoiceNumber]);
   assert.equal(custom.eligibility,'review');
@@ -300,6 +300,26 @@ test('Password administrators manage staff, settings and manual vouchers',{skip:
   assert.equal((await h.call('/admin/users/'+target.id+'/password',{password:replacement},session)).status,200);
   assert.equal((await h.call('/me',undefined,admin)).status,401);
   assert.equal((await h.call('/auth/password',{email,password,superLogin:false})).status,401);
-  assert.equal((await h.call('/auth/password',{email,password:replacement,superLogin:false})).status,200);
+  const oldLogin=await h.call('/auth/password',{email,password:replacement,superLogin:false});
+  assert.equal(oldLogin.status,200);
+  const oldSession={cookie:oldLogin.cookie,csrf:oldLogin.data.csrf};
+  const pathManage='/admin/users/'+target.id+'/manage';
+  const remove={action:'remove',previous:email,confirmed:true};
+  assert.equal((await h.call(pathManage,remove,oldSession)).status,403);
+  assert.equal((await h.call('/admin/users/'+root.id+'/manage',{...remove,previous:root.email},oldSession)).status,403);
+  const next=randomUUID()+'@example.test';
+  const change={action:'email',previous:email,email:next};
+  assert.equal((await h.call(pathManage,{...change,email:customer.email},session)).status,409);
+  assert.equal((await h.call(pathManage,change,session)).status,200);
+  assert.equal((await h.call('/me',undefined,oldSession)).status,401);
+  assert.equal((await h.call('/auth/password',{email,password:replacement,superLogin:false})).status,401);
+  const login2=await h.call('/auth/password',{email:next,password:replacement,superLogin:false});
+  assert.equal(login2.status,200);
+  assert.equal((await h.call(pathManage,remove,session)).status,409);
+  assert.equal((await h.call(pathManage,{...remove,previous:next},session)).status,200);
+  assert.equal((await h.call('/me',undefined,{cookie:login2.cookie,csrf:login2.data.csrf})).status,401);
+  assert.equal((await h.call('/auth/password',{email:next,password:replacement,superLogin:false})).status,401);
+  assert.ok(!(await h.call('/admin/users',undefined,session)).data.some((u:any)=>u.id===target.id));
+  assert.equal((await rows(h.db,"SELECT id FROM audit_events WHERE entity_id=? AND action IN ('admin.email_changed','admin.removed')",[target.id])).length,2);
  }finally{await h.close()}
 });

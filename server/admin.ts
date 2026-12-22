@@ -1,4 +1,4 @@
-import {addStaff,owner,resetStaff} from './staff.js';
+import {addStaff,owner,resetStaff,changeStaff} from './staff.js';
 import {voucherAdmin} from './voucher-admin.js';
 import {overview} from './overview.js';
 import {templateRouter} from './templates.js';
@@ -28,8 +28,12 @@ export function adminRouter(pool:Pool){
   next();
  });
  router.get('/users',async(_req,res)=>{
-  const items=await rows(pool,"SELECT u.id,u.email,u.created_at,c.user_id IS NOT NULL AS has_password FROM users u LEFT JOIN staff_credentials c ON c.user_id=u.id WHERE u.role='admin' ORDER BY u.created_at DESC");
-  res.json(items.map(u=>({...u,owner:u.email===owner,canReset:!!u.has_password&&(u.email!==owner||res.locals.user.superUser)})));
+  const items=await rows(pool,"SELECT u.id,u.email,u.created_at,c.user_id IS NOT NULL AS has_password FROM users u LEFT JOIN staff_credentials c ON c.user_id=u.id WHERE u.role='admin' AND u.email NOT LIKE 'removed:%' ORDER BY u.created_at DESC");
+  res.json(items.map(u=>({...u,owner:u.email===owner,canManage:u.email!==owner&&u.id!==res.locals.user.id,canReset:!!u.has_password&&(u.email!==owner||res.locals.user.superUser)})));
+ });
+ router.post('/users/:id/manage',async(req,res)=>{
+  await changeStaff(pool,z.uuid().parse(req.params.id),res.locals.user.id,req.body);
+  res.json({updated:true});
  });
  router.post('/users/:id/password',async(req,res)=>{
   const id=z.uuid().parse(req.params.id);

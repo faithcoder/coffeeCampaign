@@ -23,9 +23,9 @@ async function paidInvoice(db:import('mysql2/promise').PoolConnection,number:str
  return record;
 }
 async function customInvoiceRecord(db:import('mysql2/promise').PoolConnection,number:string,email:string){
- const reference='CUSTOM:'+number.toUpperCase();
- const [upmind]=await rows(db,'SELECT id FROM invoice_requests WHERE UPPER(invoice_number)=? LIMIT 1',[number.toUpperCase()]);
- if(upmind)throw new HttpError(409,'invoice_exists','This number belongs to an Upmind invoice. Use a different custom number.');
+ const reference='SPECIAL:'+number.toUpperCase();
+ const [upmind]=await rows(db,'SELECT id FROM invoice_requests WHERE UPPER(invoice_number) IN (?,?) LIMIT 1',[number.toUpperCase(),'CUSTOM:'+number.toUpperCase()]);
+ if(upmind)throw new HttpError(409,'invoice_exists','This invoice number is already recorded. Use a different custom number.');
  const id=randomUUID();
  await db.execute(`INSERT INTO invoice_requests(id,invoice_number,signed_email,email_key,phone_unverified,customer_name,eligibility)
   VALUES (?,?,?,?,'','','review') ON DUPLICATE KEY UPDATE id=id`,[id,reference,email,email]);

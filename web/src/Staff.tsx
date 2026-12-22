@@ -28,8 +28,10 @@ export function Staff({api,owner=false,create=false,done,legacy}:{api:Api;owner?
   {create&&<Directory api={api} revision={revision}/>}
  </section>
 }
-type Member={id:string;email:string;has_password:number;owner:boolean;canReset:boolean};
+type Member={id:string;email:string;has_password:number;owner:boolean;canManage:boolean;canReset:boolean};
 function Directory({api,revision}:{api:Api;revision:number}){
+ const [action,setAction]=useState<'email'|'remove'|'password'>('password');
+ function start(user:Member,next:typeof action){setMessage('');setAction(next);setTarget(user)}
  const [users,setUsers]=useState<Member[]>([]),[target,setTarget]=useState<Member>(),[message,setMessage]=useState(''),[busy,setBusy]=useState(false);
  useEffect(()=>{api('/admin/users').then(setUsers).catch(e=>setMessage(e.message))},[api,revision]);
  return <div className="wrap">
@@ -37,8 +39,26 @@ function Directory({api,revision}:{api:Api;revision:number}){
   {users.map(u=><div key={u.id} className="history" style={{overflowWrap:'anywhere'}}>
    <strong>{u.email}</strong>
    <p>{u.owner?'Super admin':'Administrator'} · {u.has_password?'Password set':'Verification code login'}</p>
-   {u.canReset&&<button className="quiet" disabled={busy} onClick={()=>{setMessage('');setTarget(u)}}>Reset password</button>}
-   {target?.id===u.id&&<form onSubmit={async e=>{
+   <div style={{display:'flex',flexWrap:'wrap',gap:8}}>
+   {u.canManage&&<button className="quiet" disabled={busy} onClick={()=>start(u,'email')}>Edit email</button>}
+   {u.canReset&&<button className="quiet" disabled={busy} onClick={()=>start(u,'password')}>Reset password</button>}
+   {u.canManage&&<button className="quiet" style={{color:'#ab2635'}} disabled={busy} onClick={()=>start(u,'remove')}>Remove</button>}
+   </div>
+   {target?.id===u.id&&action!=='password'&&<form key={action} onSubmit={async e=>{
+    e.preventDefault();if(busy)return;
+    const email=String(new FormData(e.currentTarget).get('email')??'').trim().toLowerCase();
+    setBusy(true);setMessage('');
+    try{
+     await api('/admin/users/'+u.id+'/manage',{action,previous:target.email,...(action==='remove'?{confirmed:true}:{email})});
+     setUsers(list=>action==='remove'?list.filter(item=>item.id!==u.id):list.map(item=>item.id===u.id?{...item,email}:item));
+     setTarget(undefined);setMessage(action==='remove'?'Removed '+u.email+'.':'Sign-in email changed to '+email+'.');
+    }catch(e){setMessage((e as Error).message)}finally{setBusy(false)}
+   }}>
+    {action==='email'?<><label>New sign-in email<input name="email" type="email" required maxLength={254} defaultValue={u.email}/></label><p>Saving signs this administrator out on all devices.</p></>:<p>Remove <strong>{u.email}</strong>? This ends all sessions and revokes access. Audit history is preserved.</p>}
+    <button disabled={busy} style={action==='remove'?{background:'#ab2635'}:undefined}>{action==='remove'?'Confirm removal':'Save email'}</button>
+    <button type="button" className="quiet" disabled={busy} onClick={()=>setTarget(undefined)}>Cancel</button>
+   </form>}
+   {target?.id===u.id&&action==='password'&&<form onSubmit={async e=>{
     e.preventDefault();if(busy)return;
     const fields=new FormData(e.currentTarget),password=fields.get('password');
     if(password!==fields.get('confirm')){setMessage('Passwords do not match.');return}
@@ -55,7 +75,8 @@ function Directory({api,revision}:{api:Api;revision:number}){
     <button disabled={busy}>Save new password</button>
     <button type="button" className="quiet" disabled={busy} onClick={()=>setTarget(undefined)}>Cancel</button>
    </form>}
+   {target?.id===u.id&&message&&<p role="alert">{message}</p>}
   </div>)}
-  <p role="status">{message}</p>
+  {!target&&<p role="status">{message}</p>}
  </div>
 }
