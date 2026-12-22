@@ -12,7 +12,7 @@ type Row=Record<string,any>&{id:string};
 const columns:Record<string,string[]>={
  Vouchers:['Customer','Campaign','Value','Status'],
  Campaigns:['Campaign','Value','Validity','Status'],
- Customers:['Customer','Email','Vouchers','Joined'],
+ Customers:['Customer','Email','Invoice phone','Vouchers','Joined'],
  Partners:['Partner','Branches','Active branches','Added'],
  Requests:['Invoice','Customer','Requested','Status'],
  Receipts:['Partner / Branch','Bill','Discount','Status'],
@@ -23,7 +23,7 @@ function cells(page:string,r:Row){
  switch(page){
   case 'Vouchers':return [<>{r.name}<small>{r.email}</small></>,<>{r.campaign}<small>{r.invoice_number}</small></>,(r.percent_bps?r.percent_bps/100+'% ≤ ':'')+money(r.face_poisha),<Status value={r.state}/>];
   case 'Campaigns':return [<>{r.name}<small>{r.offer}</small></>,(r.percent_bps?r.percent_bps/100+'% ≤ ':'')+money(r.face_poisha),r.validity_days+' days',<Status value={r.state}/>];
-  case 'Customers':return [r.name,r.email,r.vouchers,date(r.created_at)];
+  case 'Customers':return [r.name,r.email,r.phone||'—',r.vouchers,date(r.created_at)];
   case 'Partners':return [r.name,r.branches,r.active,date(r.created_at)];
   case 'Requests':return [r.invoice_number,r.customer_name||r.email_key,date(r.created_at),<Status value={r.state}/>];
   case 'Receipts':return [<>{r.partner}<small>{r.branch} · {r.reference.slice(-8)}</small></>,money(+r.bill_bdt*100),money(+r.discount_bdt*100),<Status value={r.status}/>];
@@ -44,6 +44,7 @@ export function Records({page,api,create,changed}:{page:string,api:Api,create:bo
  const [editing,setEditing]=useState<string|null|undefined>(create?null:undefined);
  const [open,setOpen]=useState(''),[reason,setReason]=useState(''),[q,setQ]=useState(''),[status,setStatus]=useState(''),[num,setNum]=useState(1);
  const [revision,setRevision]=useState(0);
+ const [adding,setAdding]=useState(false);
  const [grant,setGrant]=useState(false),[options,setOptions]=useState<Row[]>([]);
  const [partnerId,setPartnerId]=useState(''),[from,setFrom]=useState(''),[to,setTo]=useState('');
  const [reserve,setReserve]=useState(false);
@@ -132,6 +133,31 @@ export function Records({page,api,create,changed}:{page:string,api:Api,create:bo
  {partnerNotice&&<p role="status">{partnerNotice}</p>}
  {setup&&<PartnerSetup api={api} branch={tab==='Branches'} defaultPartner={newPartner} close={()=>setSetup(false)} onCreated={(message,id)=>{if(id)setNewPartner(id);setSetup(false);setPartnerNotice(message);load();changed()}}/>}</>}
  {tab==='Branches'&&page==='Partners'?<PartnerBranches api={api} revision={revision} add={()=>setSetup(true)}/>:tab==='Team access'&&page==='Partners'?<div className="panel padded"><PartnerInvitations api={api}/></div>:<>
+ {page==='Customers'&&adding&&<Modal title="Add customer" busy={busy} close={()=>{setAdding(false);setError('')}}>
+  <p>Use a new paid invoice. An existing customer with the same email will receive the voucher in their account.</p>
+  <form onSubmit={async e=>{
+   e.preventDefault();if(busy)return;
+   const form=new FormData(e.currentTarget);
+   setBusy(true);setError('');
+   try{
+    const result=await api('/admin/customers',{...Object.fromEntries(form),confirmed:form.has('confirmed'),sendSms:form.has('sendSms')});
+    setNote('Voucher '+result.code+' issued for '+form.get('email')+' · Invoice '+form.get('invoiceNumber')+' · '+result.delivery+'.');
+    setAdding(false);setQ('');setNum(1);load();changed();
+   }catch(e){setError((e as Error).message)}finally{setBusy(false)}
+  }}>
+   <label>Customer name (optional)<input name="name" maxLength={120}/></label>
+   <label>Email<input type="email" name="email" maxLength={254} required/></label>
+   <label>Mobile number<input name="phone" type="tel" required placeholder="01712345678" maxLength={30}/></label>
+   <small>Phone sign-in requires separate verification.</small>
+   <label>Invoice number<input name="invoiceNumber" minLength={3} maxLength={64} required placeholder="A-INV-123456"/></label>
+   <label>Campaign<select required name="campaignId"><option value="">Choose an active campaign</option>{options.map(o=><option key={o.id} value={o.id}>{o.name} · {money(o.face_poisha)} · {o.validity_days} days</option>)}</select></label>
+   {!options.length&&<p role="alert">Activate a campaign with a participating branch first.</p>}
+   <label className="check"><input type="checkbox" required name="confirmed"/><span>I verified the paid invoice, campaign eligibility and recipient details.</span></label>
+   <label className="check"><input type="checkbox" name="sendSms"/><span>Send SMS with the generated voucher code, invoice number, expiry and login link</span></label>
+   {error&&<p role="alert" className="error">{error}</p>}
+   <button disabled={busy||!options.length}>{busy?'Issuing…':'Add customer and generate voucher'}</button>
+  </form>
+ </Modal>}
  {grant&&<Modal title="Issue Test voucher" busy={busy} close={()=>setGrant(false)}>
   <p>Use an existing customer and a unique grant reference. This creates no Upmind invoice, email or callback.</p>
   {error&&<p role="alert">{error}</p>}
@@ -152,13 +178,14 @@ export function Records({page,api,create,changed}:{page:string,api:Api,create:bo
   <button disabled={busy||!chosen.length||chosen.length>200} onClick={()=>act('payouts',{partnerId:chosen[0].partner_id,redemptionIds:selected})}>Reserve selected rows</button>
  </Modal>}
  {!active&&note&&<p className="successNote" role="status">{note}</p>}
- {!active&&!reserve&&!grant&&error&&<p className="error" role="alert">{error}</p>}
+ {!active&&!reserve&&!grant&&!adding&&error&&<p className="error" role="alert">{error}</p>}
  {profileId?<PartnerProfile key={profileId} id={profileId} api={api}
   payout={()=>{setPartnerId(profileId);setSelected([]);setReserve(true)}}
   changed={()=>{load();changed()}} removed={()=>{location.hash='partners';load();changed()}}/>:<div className="panel">
   <div className="tableTools">
    <div className="search"><Search/><input aria-label={'Search '+page.toLowerCase()} placeholder={'Search '+page.toLowerCase()+'…'} type="search" maxLength={150} value={q} onChange={e=>{setQ(e.target.value);setNum(1);toggle('')}}/></div>
    {states.length>0&&<select aria-label="Filter by status" value={status} onChange={e=>{setStatus(e.target.value);setNum(1);toggle('')}}><option value="">All statuses</option>{states.map(s=><option key={s} value={s}>{clean(s)}</option>)}</select>}
+   {page==='Customers'&&<button onClick={async()=>{toggle('');setNote('');setError('');try{setOptions(await api('/admin/issue-options'));setAdding(true)}catch(e){setError((e as Error).message)}}}><Plus/>Add customer</button>}
    {page==='Vouchers'&&<button onClick={async()=>{toggle('');try{setOptions(await api('/admin/issue-options'));setGrant(true)}catch(e){setError((e as Error).message)}}}><Plus/>Issue voucher</button>}
    {page==='Payouts'&&<button onClick={()=>{toggle('');setReserve(true)}}><Plus/>New payout</button>}
    {page==='Partners'&&<button onClick={()=>setSetup(true)}><Plus/>Add partner</button>}

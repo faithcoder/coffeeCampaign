@@ -1,4 +1,4 @@
-import {addStaff} from './staff.js';
+import {addStaff,owner,resetStaff} from './staff.js';
 import {voucherAdmin} from './voucher-admin.js';
 import {overview} from './overview.js';
 import {templateRouter} from './templates.js';
@@ -12,16 +12,32 @@ import {randomUUID} from 'node:crypto';
 import type {Pool} from 'mysql2/promise';
 import {z} from 'zod';
 import {rows,transaction,HttpError} from './sql.js';
-import {audit} from './security.js';
+import {audit,limit} from './security.js';
 import {readConfig} from './config.js';
 import {issueLocked} from './issuance.js';
 export function adminRouter(pool:Pool){
  const router=Router();router.use((_req,res,next)=>{if(res.locals.user.role!=='admin')throw new HttpError(403,'forbidden','Administrator access required.');next()});router.use(voucherAdmin(pool));router.use(templateRouter(pool));router.use(settingsRouter(pool));router.use(paymentRouter(pool));router.use(deliveryAdminRouter(pool));router.use(partnerAdminRouter(pool));router.use(campaignRouter(pool));
  const tables:Record<string,string>={vouchers:'vouchers',campaigns:'campaigns',requests:'invoice_requests',customers:'users',partners:'partners',redemptions:'redemptions',receipts:'receipts',payouts:'payout_batches',deliveries:'delivery_outbox',audit:'audit_events'};
+ router.use('/users',async(req,res,next)=>{
+  const actor=res.locals.user;
+  if(!actor.staffAccess)throw new HttpError(403,'staff_only','Sign in with your administrator password.');
+  if(req.method==='POST'){
+   if(!(Date.now()-new Date(actor.authenticated_at).getTime()<900000))throw new HttpError(403,'expired','Sign in again before managing users.');
+   await limit(pool,'staff-management:'+actor.id,30,3600);
+  }
+  next();
+ });
+ router.get('/users',async(_req,res)=>{
+  const items=await rows(pool,"SELECT u.id,u.email,u.created_at,c.user_id IS NOT NULL AS has_password FROM users u LEFT JOIN staff_credentials c ON c.user_id=u.id WHERE u.role='admin' ORDER BY u.created_at DESC");
+  res.json(items.map(u=>({...u,owner:u.email===owner,canReset:!!u.has_password&&(u.email!==owner||res.locals.user.superUser)})));
+ });
+ router.post('/users/:id/password',async(req,res)=>{
+  const id=z.uuid().parse(req.params.id);
+  await resetStaff(pool,id,req.body,res.locals.user);
+  res.json({signedOut:id===res.locals.user.id});
+ });
  router.post('/users',async(req,res)=>{
   const actor=res.locals.user;
-  if(!actor.superUser)throw new HttpError(403,'owner_only','Super administrator required.');
-  if(!(Date.now()-new Date(actor.authenticated_at).getTime()<900000))throw new HttpError(403,'expired','Sign in again before adding users.');
   await addStaff(pool,req.body,actor.id);
   res.status(201).json({created:true});
  });
@@ -49,7 +65,7 @@ export function adminRouter(pool:Pool){
    vouchers:`SELECT v.id,v.code,v.offer,v.percent_bps,v.source,v.face_poisha,v.created_at,v.expires_at,v.terms,c.name AS campaign,
     u.email,u.name,ir.invoice_number,IF(v.state='available' AND v.expires_at<=UTC_TIMESTAMP(3),'expired',v.state) AS state
     FROM vouchers v JOIN users u ON u.id=v.user_id JOIN campaigns c ON c.id=v.campaign_id JOIN invoice_requests ir ON ir.id=v.request_id`,
-   users:"SELECT u.id,u.name,u.email,u.created_at,COUNT(v.id) vouchers FROM users u LEFT JOIN vouchers v ON v.user_id=u.id WHERE u.role='customer' GROUP BY u.id",
+   users:"SELECT u.id,u.name,u.email,u.created_at,(SELECT r.phone_unverified FROM invoice_requests r WHERE r.email_key=u.email AND r.phone_unverified<>'' ORDER BY r.created_at DESC LIMIT 1) phone,COUNT(v.id) vouchers FROM users u LEFT JOIN vouchers v ON v.user_id=u.id WHERE u.role='customer' GROUP BY u.id",
    campaigns:"SELECT id,name,offer,state,percent_bps,face_poisha,starts_at,ends_at,validity_days FROM campaigns",
    invoice_requests:"SELECT id,invoice_number,customer_name,email_key,state,reason,created_at FROM invoice_requests",
    partners:"SELECT p.id,p.name,p.created_at,COUNT(o.id) branches,COALESCE(SUM(o.active),0) active FROM partners p LEFT JOIN outlets o ON p.id=o.partner_id AND o.archived=0 WHERE p.archived=0 GROUP BY p.id",
@@ -59,7 +75,7 @@ export function adminRouter(pool:Pool){
   };
   if(!Object.hasOwn(lists,table))throw new HttpError(404,'not_found','Section not found.');
   const fields:Record<string,string[]>={
-   vouchers:['email','name','invoice_number','code','campaign'],campaigns:['name','offer'],users:['name','email'],partners:['name'],
+   vouchers:['email','name','invoice_number','code','campaign'],campaigns:['name','offer'],users:['email','name','phone'],partners:['name'],
    invoice_requests:['invoice_number','customer_name','email_key','reason'],receipts:['reference','branch','partner'],
    payout_batches:['partner','external_reference','method'],audit_events:['actor','action','entity_id']
   };

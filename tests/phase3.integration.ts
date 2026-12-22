@@ -121,7 +121,7 @@ test('Test admin requires a valid single-use inbox OTP and loses access when the
  }finally{process.env=prior;await h.close()}
 });
 
-test('Owner password alone grants exclusive staff creation',{skip:process.env.DISPOSABLE_OWNER_TEST!=='yes'},async()=>{
+test('Password administrators manage staff, settings and manual vouchers',{skip:process.env.DISPOSABLE_OWNER_TEST!=='yes'},async()=>{
  const h=await harness();
  try{
   const {addStaff,owner}=await import('../server/staff.js');
@@ -158,6 +158,36 @@ test('Owner password alone grants exclusive staff creation',{skip:process.env.DI
   assert.equal((await h.call('/admin/users',{email,password},session)).status,201);
   const staff=await h.call('/auth/password',{email,password,superLogin:false});
   assert.equal(staff.status,200);
-  assert.equal((await h.call('/admin/users',{email,password},{cookie:staff.cookie,csrf:staff.data.csrf})).status,403);
+  const admin={cookie:staff.cookie,csrf:staff.data.csrf};
+  assert.equal((await h.call('/admin/delivery-settings/access',undefined,admin)).data.manage,true);
+  const list=await h.call('/admin/users',undefined,admin);
+  assert.ok(!JSON.stringify(list.data).includes('password_hash'));
+  const target=list.data.find((u:any)=>u.email===email);
+  const root=list.data.find((u:any)=>u.owner);
+  assert.equal((await h.call('/admin/users/'+root.id+'/password',{password},admin)).status,403);
+  assert.equal((await h.call('/admin/users',{email:randomUUID()+'@example.test',password},admin)).status,201);
+  const [campaign]=(await h.call('/admin/issue-options',undefined,admin)).data;
+  const customer={email:randomUUID()+'@example.test',invoiceNumber:randomUUID(),phone:'01712345678',campaignId:campaign.id,sendSms:true,confirmed:true};
+  const result=await h.call('/admin/customers',customer,admin);
+  assert.equal(result.status,201,JSON.stringify(result.data));
+  assert.match(result.data.code,/^HC-/);
+  assert.equal((await h.call('/admin/customers',customer,admin)).status,409);
+  assert.equal((await h.call('/admin/customers',{...customer,invoiceNumber:randomUUID(),email},admin)).status,409);
+  const messages=await rows(h.db,"SELECT payload FROM delivery_outbox WHERE delivery_key LIKE 'manual-voucher:%' AND payload LIKE ?",['%'+customer.invoiceNumber+'%']);
+  assert.equal(messages.length,1);
+  assert.ok(messages[0].payload.message.includes(result.data.code));
+  assert.equal(messages[0].payload.to,'+8801712345678');
+  const customers=await h.call('/admin/list/customers?page=1&q='+customer.email,undefined,admin);
+  assert.equal(customers.data.items[0].phone,'+8801712345678');
+  const [issued]=await rows(h.db,'SELECT v.id,v.user_id,vo.outlet_id FROM vouchers v JOIN voucher_outlets vo ON vo.voucher_id=v.id JOIN outlets o ON o.id=vo.outlet_id AND o.active=1 WHERE v.code=?',[result.data.code]);
+  const intent=await h.call('/intents',{voucherId:issued.id,outletId:issued.outlet_id,bill:'400',acknowledged:true},await h.session(issued.user_id));
+  assert.equal(intent.status,201);
+  assert.match(intent.data.acknowledgement,/non-refundable/);
+  assert.equal(intent.data.phone_verified,false);
+  const replacement=randomUUID();
+  assert.equal((await h.call('/admin/users/'+target.id+'/password',{password:replacement},session)).status,200);
+  assert.equal((await h.call('/me',undefined,admin)).status,401);
+  assert.equal((await h.call('/auth/password',{email,password,superLogin:false})).status,401);
+  assert.equal((await h.call('/auth/password',{email,password:replacement,superLogin:false})).status,200);
  }finally{await h.close()}
 });

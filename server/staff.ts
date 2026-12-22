@@ -30,5 +30,19 @@ export async function authenticateStaff(pool:Pool,email:string,password:string){
  const [salt,digest]=account?.password_hash.split(':')??['dummy','00'.repeat(64)];
  const valid=timingSafeEqual(await derive(password,salt),Buffer.from(digest,'hex'));
  if(!account||!valid||account.email!==email)throw new HttpError(401,'invalid_login','Check your email and password.');
- return account.id as string;
+ return {id:account.id as string,hash:account.password_hash as string};
+}
+
+export async function resetStaff(pool:Pool,id:string,input:unknown,actor:{id:string;superUser:boolean}){
+ const {password}=credentials.pick({password:true}).parse(input);
+ const salt=randomBytes(16).toString('hex'),encoded=salt+':'+(await derive(password,salt)).toString('hex');
+ await transaction(pool,async db=>{
+  const [target]=await rows(db,"SELECT u.email FROM users u JOIN staff_credentials c ON c.user_id=u.id WHERE u.id=? AND u.role='admin' FOR UPDATE",[id]);
+  if(!target||target.email===owner&&(!actor.superUser||actor.id!==id))
+   throw new HttpError(403,'protected','This account cannot be reset from your session.');
+  await db.execute('UPDATE staff_credentials SET password_hash=? WHERE user_id=?',[encoded,id]);
+  await db.execute('DELETE FROM sessions WHERE user_id=?',[id]);
+  await db.execute('UPDATE otp_challenges SET consumed_at=UTC_TIMESTAMP(3) WHERE email=? AND consumed_at IS NULL',[target.email]);
+  await audit(db,actor.id,'admin.password_reset',id);
+ });
 }

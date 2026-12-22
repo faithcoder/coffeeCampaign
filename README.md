@@ -23,9 +23,15 @@ Run owner setup once. It generates a reusable password for abdullah.alarif@hosti
 - Customers use / and partners use /partner. Partners → Team access shows invitation status and expiry. Copy or resend a pending link within 48 hours. The recipient must verify the invited email.
 - Verify /api/ready after migration. Leave LOCAL_DEMO_ADMIN=false on Enhance.
 
+### Administrator and customer management
+
+Sign in again after deployment to obtain a password-authenticated session. Under Settings → Add Users, password administrators can list users, create administrators and reset passwords. Resetting a password signs that user out everywhere. Only the owner can change the owner password. Legacy verification-code accounts keep their sign-in method. Existing passwords are never displayed.
+
+Customers → Add customer accepts a new paid invoice and a new or existing customer email. Verify payment, campaign eligibility, and recipient details manually before issuing. Select a campaign and optionally send the voucher by SMS. The application reserves the invoice number, generates the voucher and queues the requested SMS together. Check Deliveries for the outcome. The supplied mobile is an invoice contact until verified separately. Manual issuance does not contact Upmind. Enforce any refund restrictions in billing separately.
+
 ### Optional external tests
 
-Both channels default to local. Save provider settings as the owner before enabling external tests. Use a dedicated approved test recipient first. Use the same environment in SSH and Enhance. Restart after changes.
+Both channels default to local. Save provider settings as a password administrator before enabling external tests. Use a dedicated approved test recipient first. Use the same environment in SSH and Enhance. Restart after changes.
 
 ```dotenv
 APP_MODE=test

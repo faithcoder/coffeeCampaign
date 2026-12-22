@@ -18,8 +18,8 @@ export function privateApi(pool:Pool){
  router.get('/me',async(_req,res)=>{
   const user=res.locals.user;
   const [invoice]=user.role==='customer'?await rows(pool,`SELECT r.phone_unverified FROM vouchers v JOIN invoice_requests r ON r.id=v.request_id
-   WHERE v.user_id=? AND v.source='upmind' AND r.phone_unverified<>'' ORDER BY v.created_at DESC,v.id DESC LIMIT 1`,[user.id]):[];
-  res.json({user:{superUser:res.locals.user.superUser,invoicePhone:invoice?.phone_unverified,id:res.locals.user.id,name:res.locals.user.name,email:res.locals.user.email,role:res.locals.user.role,localInbox:res.locals.user.auth_channel==='local_admin'},csrf:res.locals.user.csrf,mode:'test'});
+   WHERE v.user_id=? AND r.phone_unverified<>'' ORDER BY v.created_at DESC,v.id DESC LIMIT 1`,[user.id]):[];
+  res.json({user:{staffAccess:user.staffAccess,superUser:res.locals.user.superUser,invoicePhone:invoice?.phone_unverified,id:res.locals.user.id,name:res.locals.user.name,email:res.locals.user.email,role:res.locals.user.role,localInbox:res.locals.user.auth_channel==='local_admin'},csrf:res.locals.user.csrf,mode:'test'});
  });
  router.post('/logout',async(req,res)=>{await pool.execute('DELETE FROM sessions WHERE token_hash=?',[hash(req.cookies.campaign_test_session)]);res.clearCookie('campaign_test_session',{path:'/'}).json({status:'signed_out'})});
  router.get('/vouchers/:id/banner',async(req,res)=>{

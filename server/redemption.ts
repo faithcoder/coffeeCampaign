@@ -16,7 +16,7 @@ export async function createIntent(pool:Pool,userId:string,voucherId:string,outl
   const [outlet]=await rows(db,'SELECT * FROM outlets WHERE id=?',[outletId]);
   const totals=settle(bill,Number(voucher.face_poisha),voucher.percent_bps);
   if(!totals.partnerPayable)throw new HttpError(422,'bill_too_small','This bill is too small for a one-poisha discount.');
-  const acknowledgement=(voucher.source==='manual'?'Test grant '+voucher.invoice_number+'.':'I understand and agree that once this voucher is redeemed, hosting.com invoice '+voucher.invoice_number+' will become non-refundable.')+' I also understand that this voucher can only be used once, and any unused balance will be forfeited.';
+  const acknowledgement=(voucher.source==='manual'&&voucher.invoice_number.startsWith('TEST:')?'Test grant '+voucher.invoice_number+'.':'I understand and agree that once this voucher is redeemed, hosting.com invoice '+voucher.invoice_number+' will become non-refundable.')+' I also understand that this voucher can only be used once, and any unused balance will be forfeited.';
   const code=posCode(voucher.pos_number);
   await db.execute('UPDATE redemption_intents SET expires_at=UTC_TIMESTAMP(3) WHERE voucher_id=? AND expires_at>UTC_TIMESTAMP(3)',[voucherId]);
   const id=randomUUID();
@@ -52,10 +52,10 @@ export async function commitRedemption(pool:Pool,actor:{id:string;role:string},i
   const totals=settle(Number(intent.bill_poisha),Number(voucher.face_poisha),voucher.percent_bps);
   const id=randomUUID();const reference=`HC-${randomUUID().toUpperCase()}`;
   await db.execute('INSERT INTO redemptions (id,reference,voucher_id,intent_id,outlet_id,partner_id,user_id,idempotency_key,bill_poisha,discount_poisha,due_poisha,forfeited_poisha) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',[id,reference,voucher.id,intent.id,outlet.id,outlet.partner_id,intent.user_id,key,totals.bill,totals.partnerPayable,totals.customerPays,totals.forfeited]);
-  if(voucher.source==='manual')await db.execute('UPDATE redemptions SET invoice_policy_flag=FALSE WHERE id=?',[id]);
   await db.execute("UPDATE vouchers SET state='redeemed' WHERE id=?",[voucher.id]);
   await db.execute('INSERT INTO settlement_entries (id,redemption_id,payable_poisha) VALUES (?,?,?)',[randomUUID(),id,totals.partnerPayable]);
   const [invoice]=await rows(db,'SELECT * FROM invoice_requests WHERE id=?',[voucher.request_id]);const [partner]=await rows(db,'SELECT name FROM partners WHERE id=?',[outlet.partner_id]);
+  if(voucher.source==='manual'&&invoice.invoice_number.startsWith('TEST:'))await db.execute('UPDATE redemptions SET invoice_policy_flag=FALSE WHERE id=?',[id]);
   if(voucher.source==='upmind')await enqueue(db,`redemption:${id}`,'upmind',{event:'voucher.redeemed',invoiceNumber:invoice.invoice_number,validatedCode:signInvoice(invoice.invoice_number,invoice.signed_email,process.env.TEST_SIGNING_SECRET!),voucher:{offer:voucher.offer},redemption:{reference,redeemedAt:new Date().toISOString(),cafe:partner.name,branch:outlet.name,branchCode:outlet.code,currency:'BDT',billAmount:(totals.bill/100).toFixed(2),discountAmount:(totals.partnerPayable/100).toFixed(2),customerPaid:(totals.customerPays/100).toFixed(2)}});
   const [owner]=await rows(db,'SELECT email FROM users WHERE id=?',[intent.user_id]);
   await enqueueMessage(db,`success:${id}`,'email',{to:owner.email,template:'redemption_success',amount:(totals.partnerPayable/100).toFixed(2),

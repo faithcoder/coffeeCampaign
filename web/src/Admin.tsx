@@ -23,7 +23,7 @@ const groups=[
 const titles:Record<string,string>={Inbox:'Test Inbox',Overview:'Dashboard',Audit:'Audit log'};
 const sections=groups.flatMap(([,links])=>links.map(([name])=>name));
 const current=()=>/^#(?:outlets$|partners(?:\/|$))/.test(location.hash)?'Partners':sections.find(s=>location.hash==='#'+s.toLowerCase())??'Overview';
-export function Admin({api,user,error,logout,localInbox}:{localInbox:boolean;api:Api,user:{name:string;superUser?:boolean},error:string,logout:()=>void}){
+export function Admin({api,user,error,logout,localInbox}:{localInbox:boolean;api:Api,user:{name:string;superUser?:boolean;staffAccess?:boolean},error:string,logout:()=>void}){
  const [page,setPage]=useState<string>(current),[mobile,setMobile]=useState(false),[compact,setCompact]=useState(false);
  const [alerts,setAlerts]=useState(false),[hours,setHours]=useState('24'),[rev,setRev]=useState(0),[data,setData]=useState<any>(),[issue,setIssue]=useState('');
  const [creating,setCreating]=useState(false);
@@ -91,7 +91,7 @@ export function Admin({api,user,error,logout,localInbox}:{localInbox:boolean;api
      page==='Reports'?<Reports api={api}/>:
      page==='Integrations'?<Integrations api={api}/>:
      page==='Inbox'?localInbox?<TestInbox api={api}/>:<p>Available to the local demo administrator only.</p>:
-     page==='Settings'?<div className="panel padded settingsPage">{user.superUser&&<Staff api={api} create/>}<DeliverySettings api={api}/></div>:
+     page==='Settings'?<div className="panel padded settingsPage">{user.staffAccess&&<Staff api={api} create/>}<DeliverySettings api={api}/></div>:
      page==='Deliveries'?<div className="panel padded deliveryPage"><Deliveries api={api}/></div>:
      page==='Redemptions'?<Redemptions api={api}/>:
      <Records key={page} api={api} page={page} create={creating} changed={()=>setRev(n=>n+1)}/>}

@@ -6,7 +6,7 @@ const defaults:Config[]=[
  {channel:'sms',revision:0,configured:false,sender:'Hosting.com',provider:'BulkSMSBD',endpoint:'https://bulksmsbd.net/api/smsapi'}
 ];
 
-type Access={broad?:Record<'email'|'sms',boolean>;manage:boolean;superUser:boolean;email:boolean;sms:boolean;keyReady:boolean};
+type Access={broad?:Record<'email'|'sms',boolean>;manage:boolean;staff:boolean;email:boolean;sms:boolean;keyReady:boolean};
 function Channel({config,api,access}:{config:Config;api:Api;access:Access}){
  const [saved,setSaved]=useState(config),[busy,setBusy]=useState(false),[message,setMessage]=useState('');
  const email=saved.channel==='email';
@@ -66,8 +66,8 @@ function Channel({config,api,access}:{config:Config;api:Api;access:Access}){
    {saved.configured&&<button type="button" className="quiet" disabled={busy||dirty} onClick={sample}>Queue sample {email?'email':'SMS'}</button>}
   </form>
   {dirty&&<small>Save changes before testing.</small>}
-  {saved.configured&&access.superUser&&!access[saved.channel]&&<p>For external checks, set {saved.channel.toUpperCase()}_DELIVERY_MODE=allowlist in Enhance and restart the worker.</p>}
-  {saved.configured&&access.superUser&&access[saved.channel]&&<>
+  {saved.configured&&access.staff&&!access[saved.channel]&&<p>For external checks, set {saved.channel.toUpperCase()}_DELIVERY_MODE=allowlist in Enhance and restart the worker.</p>}
+  {saved.configured&&access.staff&&access[saved.channel]&&<>
    <button disabled={busy||dirty} className="quiet" onClick={()=>remote(false)}>{email?'Test SMTP connection':'Check SMS balance'}</button>
    <label>Approved test {email?'email':'mobile number'}<input value={recipient} type={email?'email':'tel'} onChange={e=>setRecipient(e.target.value)}/></label>
    <button disabled={busy||dirty||!recipient.trim()} onClick={()=>remote(true)}>Send test {email?'email':'SMS'}</button>
@@ -82,9 +82,9 @@ export function DeliverySettings({api}:{api:Api}){
  useEffect(()=>{Promise.all([api('/admin/delivery-settings'),api('/admin/delivery-settings/access')])
   .then(([items,access])=>{setItems(items);setAccess(access)}).catch(e=>setError(e.message))},[api]);
  return <>
-  <p>Local by default. Provider checks and real test messages require super admin access and server allowlist mode. Local previews never leave the application.</p>
+  <p>Local by default. Provider checks and real test messages require administrator password sign-in and server allowlist mode. Local previews never leave the application.</p>
   {error&&<p role="alert">{error}</p>}
-  {access&&!access.superUser&&<p role="status">{access.manage?'Local previews available.':'Settings are read-only.'} For provider access, sign out and sign in at /superass.</p>}
+  {access&&!access.staff&&<p role="status">{access.manage?'Local previews available.':'Settings are read-only.'} For provider access, sign out and sign in with an administrator password.</p>}
   {access&&!access.keyReady&&<p className="error" role="alert">Check TEST_ENCRYPTION_KEY in Enhance. Restore the original 64-character hexadecimal key.</p>}
   {items&&access&&defaults.map(d=><Channel access={access} key={d.channel} config={items.find(i=>i.channel===d.channel)??d} api={api}/>)}
   <details><summary>Example messages</summary>

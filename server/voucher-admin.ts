@@ -4,7 +4,10 @@ import {z} from 'zod';
 import type {Pool} from 'mysql2/promise';
 import {rows,transaction,HttpError} from './sql.js';
 import {audit,limit} from './security.js';
-import {issueLocked} from './issuance.js';
+import {normalizePhone} from './contacts.js';
+import {allowed} from './transports.js';
+import {enqueue} from './deliveries.js';
+import {invoiceSchema,issueLocked} from './issuance.js';
 import {localAdminAllowed} from './local-admin.js';
 
 const reason=z.string().trim().min(3).max(255);
@@ -17,11 +20,42 @@ export function voucherAdmin(pool:Pool){
    AND EXISTS(SELECT 1 FROM campaign_outlets co JOIN outlets o ON o.id=co.outlet_id WHERE co.campaign_id=c.id AND o.active=1)
    ORDER BY name`));
  });
- router.post(['/vouchers','/vouchers/:id/action'],async(_req,res,next)=>{
+ router.post(['/customers','/vouchers','/vouchers/:id/action'],async(_req,res,next)=>{
   const age=Date.now()-new Date(res.locals.user.authenticated_at).getTime();
   if(!Number.isFinite(age)||age>900000)throw new HttpError(403,'reauthenticate','Sign in again before changing vouchers.');
   await limit(pool,'voucher-admin:'+res.locals.user.id,60,3600);
   next();
+ });
+ router.post('/customers',async(req,res)=>{
+  const input=z.object({email:z.email().max(254).toLowerCase(),name:z.string().trim().max(120).default(''),
+   phone:z.string().max(30).transform(normalizePhone),invoiceNumber:invoiceSchema.shape.invoiceNumber,
+   campaignId:z.uuid(),sendSms:z.boolean(),confirmed:z.literal(true)}).strict().parse(req.body);
+  const result=await transaction(pool,async db=>{
+   const {email,phone,invoiceNumber,campaignId}=input;
+   const id=randomUUID();
+   await db.execute("INSERT INTO invoice_requests(id,invoice_number,signed_email,email_key,phone_unverified,customer_name,eligibility) VALUES (?,?,?,?,?,?,'review') ON DUPLICATE KEY UPDATE id=id",
+    [id,invoiceNumber,email,email,phone,input.name]);
+   const [record]=await rows(db,'SELECT * FROM invoice_requests WHERE invoice_number=? FOR UPDATE',[invoiceNumber]);
+   if(record.id!==id)throw new HttpError(409,'invoice_used','This invoice already exists. Check Requests or Vouchers.');
+   await db.execute("INSERT INTO users(id,email,name,role) VALUES (?,?,?,'customer') ON DUPLICATE KEY UPDATE id=id",[randomUUID(),email,input.name||'Customer']);
+   const [user]=await rows(db,'SELECT id,role FROM users WHERE email=? FOR UPDATE',[email]);
+   if(user.role!=='customer')throw new HttpError(409,'role_conflict','This email belongs to a staff or partner account.');
+   const conflicts=await rows(db,"SELECT id FROM contacts WHERE kind='phone' AND ((value=? AND user_id<>?) OR (user_id=? AND value<>?)) LIMIT 1",[phone,user.id,user.id,phone]);
+   if(conflicts.length)throw new HttpError(409,'phone_conflict','Check the verified customer phone number.');
+   const voucher=await issueLocked(db,record,campaignId);
+   if(!voucher)throw new HttpError(409,'unavailable','Choose an active campaign with an open branch.');
+   const [issued]=await rows(db,'SELECT code FROM vouchers WHERE id=?',[voucher.id]);
+   const delivery=input.sendSms?(allowed('sms',phone)?'Queued for BulkSMSBD':'Queued for local inbox'):'SMS not requested';
+   if(input.sendSms){
+    const expiry=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Dhaka'}).format(voucher.expires_at);
+    const url=(process.env.APP_URL||'http://localhost:5173').replace(/\/$/,'')+'/dashboard';
+    await enqueue(db,'manual-voucher:'+voucher.id,'sms',{template:'manual_voucher',to:phone,
+     message:'Hosting.com invoice '+invoiceNumber+' | Voucher '+issued.code+' | Expires '+expiry+' | '+url});
+   }
+   await audit(db,res.locals.user.id,'customer.voucher_issued',voucher.id,{invoiceNumber,campaignId,sendSms:input.sendSms,eligibilityConfirmed:true});
+   return {code:issued.code,delivery,expires:voucher.expires_at};
+  },'read committed');
+  res.status(201).json(result);
  });
  router.post('/vouchers',async(req,res)=>{
   const input=manual.parse(req.body);

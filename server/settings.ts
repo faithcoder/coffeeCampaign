@@ -36,8 +36,8 @@ export function settingsRouter(pool:Pool){
   return owners.length===0;
  }
  router.get('/delivery-settings/access',async(_req,res)=>{
-  const superUser=!!res.locals.user.superUser;
-  res.json({broad:{email:broadDelivery('email'),sms:broadDelivery('sms')},superUser,manage:await canManage(superUser),email:enabled('email'),sms:enabled('sms'),
+  const superUser=!!res.locals.user.superUser,staff=!!res.locals.user.staffAccess;
+  res.json({broad:{email:broadDelivery('email'),sms:broadDelivery('sms')},superUser,staff,manage:await canManage(staff),email:enabled('email'),sms:enabled('sms'),
    keyReady:/^[a-f0-9]{64}$/.test(process.env.TEST_ENCRYPTION_KEY??'')});
  });
  router.get('/delivery-settings',async(_req,res)=>{
@@ -46,7 +46,7 @@ export function settingsRouter(pool:Pool){
  });
  router.post(['/delivery-settings','/delivery-settings/provider','/delivery-settings/check','/delivery-settings/sample'],async(_req,res,next)=>{
   const actor=res.locals.user;
-  if(!await canManage(actor.superUser))throw new HttpError(403,'owner_only','Super admin required for provider changes.');
+  if(!await canManage(actor.staffAccess))throw new HttpError(403,'owner_only','Sign in with an administrator password to change settings.');
   const age=Date.now()-new Date(actor.authenticated_at).getTime();
   if(!Number.isFinite(age)||age>900000)throw new HttpError(403,'reauthenticate','Sign in again to manage credentials.');
   await limit(pool,'delivery-settings:'+actor.id,20,3600);
@@ -54,7 +54,7 @@ export function settingsRouter(pool:Pool){
  });
  router.post('/delivery-settings/provider',async(req,res)=>{
   const {channel,to}=z.object({channel:z.enum(['email','sms']),to:z.string().trim().min(1).max(254).optional()}).strict().parse(req.body);
-  if(!res.locals.user.superUser||!enabled(channel))throw new HttpError(403,'disabled','Sign in at /superass and set '+channel.toUpperCase()+'_DELIVERY_MODE=allowlist with APP_MODE=test in the worker.');
+  if(!res.locals.user.staffAccess||!enabled(channel))throw new HttpError(403,'disabled','Use administrator password sign-in and set '+channel.toUpperCase()+'_DELIVERY_MODE=allowlist with APP_MODE=test in the worker.');
   if(to&&!allowed(channel,to))throw new HttpError(422,'recipient','Use a recipient on the server allowlist.');
   await audit(pool,res.locals.user.id,to?'provider.sample':'provider.check',channel);
   if(!to)return res.json({message:await provider(pool,channel)});

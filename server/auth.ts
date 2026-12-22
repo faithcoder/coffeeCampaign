@@ -12,10 +12,10 @@ import {hash,otpHash,limit,audit} from './security.js';
 import {normalizePhone,otpMatches} from './contacts.js';
 export type Identity={id:string;role:string;name:string;email:string;csrf:string};
 
-async function createSession(db:import('./sql.js').Database,req:Request,userId:string,channel:'email'|'phone'|'local_admin',otpOnly=false,superUser=false){
+async function createSession(db:import('./sql.js').Database,req:Request,userId:string,channel:'email'|'phone'|'local_admin',otpOnly=false,superUser=false,staff=false){
    if(req.cookies.campaign_test_session)await db.execute('DELETE FROM sessions WHERE token_hash=?',[hash(req.cookies.campaign_test_session)]);
    // The prefix is included in the stored hash so it cannot be stripped.
-   const token=(superUser?'owner-':otpOnly?'test-otp-':'')+randomBytes(32).toString('hex'),csrf=randomBytes(32).toString('hex');
+   const token=(superUser?'owner-':staff?'staff-':otpOnly?'test-otp-':'')+randomBytes(32).toString('hex'),csrf=randomBytes(32).toString('hex');
    await db.execute('INSERT INTO sessions (token_hash,user_id,csrf_token,expires_at,auth_channel) VALUES (?,?,?,DATE_ADD(UTC_TIMESTAMP(3),INTERVAL 8 HOUR),?)',[hash(token),userId,csrf,channel]);
    return {token,csrf};
 }
@@ -29,11 +29,13 @@ export function authRouter(pool:Pool){
   const {email,password,superLogin}=credentials.extend({superLogin:z.boolean()}).parse(req.body);
   await limit(pool,'password:ip:'+res.locals.ip,30,600);
   await limit(pool,'password:user:'+email,10,600);
-  const userId=await authenticateStaff(pool,email,password);
+  const {id:userId,hash:credential}=await authenticateStaff(pool,email,password);
   if(superLogin!==(email===owner))throw new HttpError(401,'invalid_login','Check your sign-in page.');
   const session=await transaction(pool,async db=>{
+   const [current]=await rows(db,'SELECT password_hash FROM staff_credentials WHERE user_id=? FOR UPDATE',[userId]);
+   if(current?.password_hash!==credential)throw new HttpError(401,'invalid_login','Password changed. Sign in again.');
    await audit(db,userId,superLogin?'owner.sign_in':'admin.password_login',userId);
-   return createSession(db,req,userId,'email',false,superLogin);
+   return createSession(db,req,userId,'email',false,superLogin,true);
   });
   sendSession(res,session);
  });
@@ -121,7 +123,7 @@ export function requireSession(pool:Pool){return async(req:Request,res:Response,
  if(!user||(token.startsWith('test-otp-')&&(!testAdminOtpOnly(user.email)||user.role!=='admin'))||
     (user.auth_channel==='local_admin'&&(!localAdminAllowed(req)||user.role!=='admin'||user.email!==demoEmail)))
   throw new HttpError(401,'authentication_required','Your session has expired.');
- res.locals.user={...user,superUser:token.startsWith('owner-')&&user.role==='admin'&&user.email===owner,csrf:user.csrf_token};
+ res.locals.user={...user,staffAccess:user.role==='admin'&&(token.startsWith('staff-')||token.startsWith('owner-')),superUser:token.startsWith('owner-')&&user.role==='admin'&&user.email===owner,csrf:user.csrf_token};
  if(!['GET','HEAD','OPTIONS'].includes(req.method)&&req.get('X-CSRF-Token')!==user.csrf_token)throw new HttpError(403,'csrf_failed','Refresh the page and try again.');
  next();
 }}
