@@ -8,8 +8,8 @@ const key=()=>randomBytes(32).toString('hex');
 const config=`NODE_ENV=production
 APP_MODE=test
 LOCAL_DEMO_ADMIN=false
-APP_URL=https://cafe.eyhost.top
-HOST=127.0.0.1
+APP_URL=https://campaign.eyhost.top
+HOST=0.0.0.0
 PORT=3001
 TRUSTED_PROXY_CIDRS=
 TEST_DATABASE_URL=mysql://replace_user:replace_password@127.0.0.1:3306/replace_database

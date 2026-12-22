@@ -1,8 +1,20 @@
-# Test deployment at cafe.eyhost.top
+# Test deployment at campaign.eyhost.top
 
-Use a dedicated Enhance website with cafe.eyhost.top as its primary domain. Point DNS to the site and enable HTTPS. Keep the source checkout, .env, private files and onboarding secrets outside the public document root. Restrict access to testers and use fictional records. This build stores SMS, email and webhook deliveries locally.
+Use a dedicated Enhance website with campaign.eyhost.top as its primary domain. Point DNS to the site and enable HTTPS. Keep the source checkout, .env, private files and onboarding secrets outside the public document root. Restrict access to testers and use fictional records. This build stores SMS, email and webhook deliveries locally.
 
-## First installation
+## Existing GitHub deployment
+
+In Enhance, set these worker environment variables and restart the HTTP worker.
+
+```dotenv
+APP_URL=https://campaign.eyhost.top
+HOST=0.0.0.0
+PORT=3001
+```
+
+Proxy / to port 3001. Use the deployed repository root (~/deploys/current) for npm start and scheduled jobs. Supply the same environment to CLI and cron jobs. Keep private storage and secrets outside the deployment directory. Preserve existing keys and database credentials. The setup script leaves existing .env files untouched. Check the worker settings for overrides if the old URL persists.
+
+## First installation (manual clone)
 
 As the website user, select Node 22.12 or newer in the 22.x series. Create a fresh local MySQL 8 database and a dedicated user with migration rights on this database. The following commands assume a checkout in the website user's home directory.
 
@@ -34,9 +46,9 @@ In [Enhance Node.js settings](https://enhance.com/docs/website-tools/nodejs), ch
 Verify the public routes after deployment.
 
 ```sh
-curl -fsS https://cafe.eyhost.top/api/health
-curl -fsS https://cafe.eyhost.top/api/ready
-curl -fsS https://cafe.eyhost.top/api/auth/local-admin
+curl -fsS https://campaign.eyhost.top/api/health
+curl -fsS https://campaign.eyhost.top/api/ready
+curl -fsS https://campaign.eyhost.top/api/auth/local-admin
 ```
 
 Expect Test mode, ready status and disabled local admin access. Verify that source files and .env are inaccessible over HTTP.

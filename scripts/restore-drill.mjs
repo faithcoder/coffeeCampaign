@@ -116,8 +116,8 @@ try{
    await operator.query("GRANT SELECT ON restored.* TO 'cafe_check'@'localhost'");
   }finally{await operator.end()}
   const staging=run(process.execPath,['scripts/enhance-check.mjs'],{encoding:'utf8',env:{
-   ...env,APP_URL:'https://cafe.eyhost.top',NODE_ENV:'production',LOCAL_DEMO_ADMIN:'false',
-   HOST:'127.0.0.1',PORT:'3001',TRUSTED_PROXY_CIDRS:'127.0.0.1/32',
+   ...env,APP_URL:'https://campaign.eyhost.top',NODE_ENV:'production',LOCAL_DEMO_ADMIN:'false',
+   HOST:'0.0.0.0',PORT:'3001',TRUSTED_PROXY_CIDRS:'127.0.0.1/32',
    TEST_DATABASE_URL:'mysql://cafe_check:'+password+'@localhost/restored',TEST_STORAGE_ROOT:root+'/restored'
   }});
   assert.deepEqual(JSON.parse(staging).alerts,[]);
