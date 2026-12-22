@@ -30,7 +30,7 @@ export function privateApi(pool:Pool){
  });
  router.get('/vouchers',async(_req,res)=>{
   const vouchers=await rows(pool,`SELECT v.*,${posCodeSql} AS pos_code,c.description,(c.banner_file IS NOT NULL) AS has_banner,r.invoice_number FROM vouchers v JOIN campaigns c ON c.id=v.campaign_id JOIN invoice_requests r ON r.id=v.request_id WHERE v.user_id=? ORDER BY v.created_at DESC`,[res.locals.user.id]);
-  for(const voucher of vouchers)voucher.outlets=await rows(pool,'SELECT o.id,o.code,o.name,o.address,o.opens_at,o.closes_at,o.latitude,o.longitude,p.name AS partner_name FROM voucher_outlets vo JOIN outlets o ON o.id=vo.outlet_id JOIN partners p ON p.id=o.partner_id WHERE vo.voucher_id=? AND o.active=TRUE',[voucher.id]);
+  for(const voucher of vouchers)voucher.outlets=await rows(pool,`SELECT o.id,o.code,(SELECT JSON_UNQUOTE(JSON_EXTRACT(a.detail,'$.previous')) FROM audit_events a WHERE a.action='branch.short_code' AND a.entity_id=o.id LIMIT 1) legacy_code,o.name,o.address,o.opens_at,o.closes_at,o.latitude,o.longitude,p.name AS partner_name FROM voucher_outlets vo JOIN outlets o ON o.id=vo.outlet_id JOIN partners p ON p.id=o.partner_id WHERE vo.voucher_id=? AND o.active=TRUE`,[voucher.id]);
   res.json(vouchers);
  });
  router.get('/redemptions',async(_req,res)=>{
@@ -69,7 +69,7 @@ export function privateApi(pool:Pool){
   res.json(intent);
  });
  router.post('/intents/:id/confirm',async(req,res)=>{
-  const id=z.uuid().parse(req.params.id);const body=z.object({idempotencyKey:z.uuid(),pin:z.string().regex(/^\d{6,12}$/).optional()}).strict().parse(req.body);
+  const id=z.uuid().parse(req.params.id);const body=z.object({idempotencyKey:z.uuid(),pin:z.string().min(1).optional()}).strict().parse(req.body);
   await limit(pool,`pin:ip:${res.locals.ip}`,15,600);await limit(pool,`pin:user:${res.locals.user.id}`,10,600);
   const [intent]=await rows(pool,'SELECT outlet_id FROM redemption_intents WHERE id=?',[id]);
   if(intent)await limit(pool,`pin:outlet:${intent.outlet_id}`,30,600);

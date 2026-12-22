@@ -26,12 +26,22 @@ export async function saveCampaign(pool:Pool,actor:string,input:unknown,id?:stri
   const outlets=[...new Set(value.outletIds)].sort();
   for(const outlet of outlets){const [available]=await rows(db,'SELECT id FROM outlets WHERE id=? AND active=TRUE',[outlet]);if(!available)throw new HttpError(422,'invalid_outlet','Choose active participating branches.');}
   if(id){await db.execute('UPDATE campaigns SET name=?,offer=?,terms=?,terms_version=?,face_poisha=?,validity_days=?,state=?,starts_at=?,ends_at=?,auto_slot=?,revision=?,updated_at=UTC_TIMESTAMP(3) WHERE id=?',[value.name,value.offer,value.terms,randomUUID(),value.facePoisha,value.validityDays,value.state,starts,ends,value.automatic?1:null,revision,id]);await db.execute('DELETE FROM campaign_outlets WHERE campaign_id=?',[id]);}
-  else await db.execute('INSERT INTO campaigns (id,name,offer,terms,terms_version,face_poisha,validity_days,state,starts_at,ends_at,auto_slot) VALUES (?,?,?,?,?,?,?,?,?,?,?)',[target,value.name,value.offer,value.terms,randomUUID(),value.facePoisha,value.validityDays,value.state,starts,ends,value.automatic?1:null]);
-  await db.execute('UPDATE campaigns SET description=?,minimum_usd_cents=?,percent_bps=? WHERE id=?',[value.description,value.minimumUsdCents,value.percentBps,target]);
+  else await db.execute(`INSERT INTO campaigns
+   (id,name,offer,terms,terms_version,face_poisha,validity_days,state,starts_at,ends_at,auto_slot,description,minimum_usd_cents,percent_bps,revision,updated_at)
+   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,UTC_TIMESTAMP(3))`,
+   [target,value.name,value.offer,value.terms,randomUUID(),value.facePoisha,value.validityDays,value.state,starts,ends,value.automatic?1:null,value.description,value.minimumUsdCents,value.percentBps]);
+  if(id)await db.execute('UPDATE campaigns SET description=?,minimum_usd_cents=?,percent_bps=? WHERE id=?',[value.description,value.minimumUsdCents,value.percentBps,target]);
   for(const outlet of outlets)await db.execute('INSERT INTO campaign_outlets (campaign_id,outlet_id) VALUES (?,?)',[target,outlet]);
   await audit(db,actor,id?'campaign.updated':'campaign.created',target,{revision});
   return {id:target,revision};
- });}catch(error){if((error as any).code==='ER_DUP_ENTRY')throw new HttpError(409,'automatic_campaign_exists','Another campaign is selected for Upmind. Turn off its automatic selection first.');throw error;}
+ });}catch(error){if((error as any).code==='ER_DUP_ENTRY')throw new HttpError(409,'automatic_campaign_exists','Another campaign is selected for Upmind. Turn off its automatic selection first.');if(error instanceof HttpError)throw error;
+  const code=String((error as any)?.code??'');
+  const reason=/^ER_[A-Z_]+$/.test(code)?code:'DATABASE_ERROR';
+  console.error('Campaign save failed',reason);
+  const hint=['ER_BAD_FIELD_ERROR','ER_NO_SUCH_TABLE','ER_NO_DEFAULT_FOR_FIELD'].includes(reason)?'Check /api/ready and run npm run migrate on the worker database.':
+   reason==='ER_TRUNCATED_WRONG_VALUE_FOR_FIELD'?'Check the database character set and campaign text.':'Check the campaign dates, values and branch list.';
+  throw new HttpError(503,'campaign_save','Campaign could not be saved ('+reason+'). '+hint);
+ }
 }
 export function campaignRouter(pool:Pool){
  const router=Router();

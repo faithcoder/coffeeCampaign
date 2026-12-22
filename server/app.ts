@@ -39,7 +39,7 @@ export function createApp(pool?:Pool) {
  app.get(['/dashboard','/staff','/superass','/partner','/r/:code','/invite/:token'],(_req,res)=>res.sendFile(path.resolve('dist/web/index.html')));
  app.use((error:any,req:express.Request,res:express.Response,_next:express.NextFunction)=>{
   if(!(error instanceof HttpError)&&!(error instanceof ZodError)&&
-     (req.path.startsWith('/api/admin/delivery-settings')||req.path==='/api/auth/password')&&
+     (req.path.startsWith('/api/admin/campaigns')||req.path.startsWith('/api/admin/partner-outlets')||req.path.startsWith('/api/admin/delivery-settings')||req.path==='/api/auth/password')&&
      !error.type){
    const code=String(error.code??'');
    const reason=/^(ER_[A-Z_]+|ECONNREFUSED|ETIMEDOUT|ENOTFOUND|ECONNRESET)$/.test(code)?code:'UNKNOWN';

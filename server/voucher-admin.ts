@@ -12,6 +12,16 @@ import {localAdminAllowed} from './local-admin.js';
 
 const reason=z.string().trim().min(3).max(255);
 const manual=z.object({email:z.email().max(254),campaignId:z.uuid(),reference:z.string().trim().regex(/^[A-Za-z0-9_-]{3,48}$/),reason}).strict();
+async function paidInvoice(db:import('mysql2/promise').PoolConnection,number:string,email:string){
+ const [record]=await rows(db,'SELECT * FROM invoice_requests WHERE invoice_number=? FOR UPDATE',[number]);
+ if(!record)throw new HttpError(422,'payment_unknown','No signed Upmind payment found. Check the invoice number or wait for payment confirmation.');
+ if(record.state==='issued'||(await rows(db,'SELECT id FROM vouchers WHERE request_id=?',[record.id])).length)
+  throw new HttpError(409,'invoice_used','A voucher was already issued for this invoice. Use another paid invoice.');
+ if(record.state!=='pending_review'||record.eligibility!=='upstream_attested'||!['no_auto_campaign','staff_review'].includes(record.reason))
+  throw new HttpError(409,'not_eligible','This invoice is not eligible for issuance.');
+ if(record.email_key!==email)throw new HttpError(409,'email_mismatch','Invoice and customer email do not match.');
+ return record;
+}
 export function voucherAdmin(pool:Pool){
  const router=Router();
  router.get('/issue-options',async(_req,res)=>{
@@ -26,17 +36,19 @@ export function voucherAdmin(pool:Pool){
   await limit(pool,'voucher-admin:'+res.locals.user.id,60,3600);
   next();
  });
+ router.post('/customers/check-invoice',async(req,res)=>{
+  const {email,invoiceNumber}=z.object({email:z.email().max(254).toLowerCase(),invoiceNumber:invoiceSchema.shape.invoiceNumber}).parse(req.body);
+  await transaction(pool,db=>paidInvoice(db,invoiceNumber,email));
+  res.json({message:'Upmind payment recorded for this customer. No voucher issued yet.'});
+ });
  router.post('/customers',async(req,res)=>{
   const input=z.object({email:z.email().max(254).toLowerCase(),name:z.string().trim().max(120).default(''),
    phone:z.string().max(30).transform(normalizePhone),invoiceNumber:invoiceSchema.shape.invoiceNumber,
    campaignId:z.uuid(),sendSms:z.boolean().default(true),confirmed:z.literal(true)}).strict().parse(req.body);
   const result=await transaction(pool,async db=>{
    const {email,phone,invoiceNumber,campaignId}=input;
-   const id=randomUUID();
-   await db.execute("INSERT INTO invoice_requests(id,invoice_number,signed_email,email_key,phone_unverified,customer_name,eligibility) VALUES (?,?,?,?,?,?,'review') ON DUPLICATE KEY UPDATE id=id",
-    [id,invoiceNumber,email,email,phone,input.name]);
-   const [record]=await rows(db,'SELECT * FROM invoice_requests WHERE invoice_number=? FOR UPDATE',[invoiceNumber]);
-   if(record.id!==id)throw new HttpError(409,'invoice_used','This invoice already exists. Check Requests or Vouchers.');
+   const record=await paidInvoice(db,invoiceNumber,email);
+   await db.execute('UPDATE invoice_requests SET phone_unverified=?,customer_name=? WHERE id=?',[phone,input.name||record.customer_name,record.id]);
    await db.execute("INSERT INTO users(id,email,name,role) VALUES (?,?,?,'customer') ON DUPLICATE KEY UPDATE id=id",[randomUUID(),email,input.name||'Customer']);
    const [user]=await rows(db,'SELECT id,role FROM users WHERE email=? FOR UPDATE',[email]);
    if(user.role!=='customer')throw new HttpError(409,'role_conflict','This email belongs to a staff or partner account.');

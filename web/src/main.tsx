@@ -72,7 +72,21 @@ function App(){
   await refresh();
  }
  async function act(fn:()=>Promise<void>){if(busy)return;setBusy(true);setError('');try{await fn()}catch(e){setError((e as Error).message)}finally{setBusy(false)}}
- function select(v:Voucher){setSelected(v);const branch=location.pathname.startsWith('/r/')?decodeURIComponent(location.pathname.slice(3)):'';setOutlet(v.outlets.find(o=>o.code===branch)?.id??'');setBill('');setAck(false);setIntent(null);setPin('');setSuccess(null)}
+ useEffect(()=>{
+  if(user?.role!=='customer'||intent)return;
+  let active=true;
+  async function sync(){
+   if(document.hidden)return;
+   try{
+    const next:Voucher[]=await api('/vouchers');
+    if(active){setVouchers(next);setSelected(old=>old?next.find(v=>v.id===old.id)??null:null)}
+   }catch{/* The next refresh retries. */}
+  }
+  window.addEventListener('focus',sync);
+  const timer=setInterval(sync,15000);
+  return ()=>{active=false;clearInterval(timer);window.removeEventListener('focus',sync)};
+ },[user?.id,intent]);
+ function select(v:Voucher){setSelected(v);const branch=location.pathname.startsWith('/r/')?decodeURIComponent(location.pathname.slice(3)):'';setOutlet(v.outlets.find(o=>o.code===branch||o.legacy_code===branch)?.id??'');setBill('');setAck(false);setIntent(null);setPin('');setSuccess(null)}
  const preview=Math.round(Number(bill)*100);const covered=selected?Math.min(Math.floor(preview*(selected.percent_bps??10000)/10000),Number(selected.face_poisha)):0;
  async function signOut(){
   await api('/logout',{});
@@ -101,7 +115,7 @@ function App(){
  <code>{intent.pos_code}</code>
  {intent.customer_phone&&<small>{intent.customer_phone} · {intent.phone_verified?'Verified customer phone':'Invoice phone · unverified'}</small>}
  <div className="approvalMeta"><span>Valid until <strong>{date(intent.expiresAt)} · Dhaka</strong></span><span>Shop SMS <strong>{intent.sms}</strong></span></div></div>
- <div className="pinEntry"><h3>Approve at the counter</h3><label>Cashier branch PIN<input type="password" inputMode="numeric" autoComplete="off" pattern="[0-9]{6,12}" required value={pin} onChange={e=>setPin(e.target.value)}/></label><p className="hint">Cashiers: customer devices can capture PINs. Use your partner dashboard when possible.</p><button disabled={busy}>Confirm single-use redemption</button><button className="quiet" type="button" onClick={()=>{setIntent(null);setAck(false);setPin('')}}>Change bill or branch</button></div></form>}</section>:<>
+ <div className="pinEntry"><h3>Approve at the counter</h3><label>Cashier branch PIN<input type="password" autoComplete="off" required value={pin} onChange={e=>setPin(e.target.value)}/></label><p className="hint">Cashiers: customer devices can capture PINs. Use your partner dashboard when possible.</p><button disabled={busy}>Confirm single-use redemption</button><button className="quiet" type="button" onClick={()=>{setIntent(null);setAck(false);setPin('')}}>Change bill or branch</button></div></form>}</section>:<>
  {section==='pending-requests'&&<PartnerQueue api={api} onApproved={setSuccess}/>}
  {section==='vouchers'&&<><h2>Your vouchers</h2><div className="cards">{vouchers.map(v=>{
   const state=v.state==='available'&&new Date(v.expires_at)<=new Date()?'expired':v.state;

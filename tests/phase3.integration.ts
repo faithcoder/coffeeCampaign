@@ -168,11 +168,52 @@ test('Password administrators manage staff, settings and manual vouchers',{skip:
   assert.equal((await h.call('/admin/users',{email:randomUUID()+'@example.test',password},admin)).status,201);
   const [campaign]=(await h.call('/admin/issue-options',undefined,admin)).data;
   const customer={email:randomUUID()+'@example.test',invoiceNumber:randomUUID(),phone:'01712345678',campaignId:campaign.id,sendSms:true,confirmed:true};
+  assert.equal((await h.call('/admin/customers',customer,admin)).status,422);
+  const {signInvoice}=await import('../server/domain/signature.js');
+  async function payment(invoiceNumber:string){
+   const previous=process.env.TEST_UPMIND_REVIEW_ONLY;
+   process.env.TEST_UPMIND_REVIEW_ONLY='true';
+   try{
+    const {issue}=await import('../server/issuance.js');
+    const response=await issue(h.db,{email:customer.email,phone:customer.phone,invoiceNumber,validatedCode:signInvoice(invoiceNumber,customer.email,process.env.TEST_SIGNING_SECRET!)});
+    assert.equal(response.code,202);
+   }finally{if(previous===undefined)delete process.env.TEST_UPMIND_REVIEW_ONLY;else process.env.TEST_UPMIND_REVIEW_ONLY=previous}
+  }
+  await payment(customer.invoiceNumber);
+  assert.equal((await h.call('/admin/customers/check-invoice',{email:customer.email,invoiceNumber:customer.invoiceNumber},admin)).status,200);
+  assert.equal((await h.call('/admin/customers',{...customer,email},admin)).status,409);
   const result=await h.call('/admin/customers',customer,admin);
   assert.equal(result.status,201,JSON.stringify(result.data));
   assert.match(result.data.code,/^HC-/);
   assert.equal((await h.call('/admin/customers',customer,admin)).status,409);
-  assert.equal((await h.call('/admin/customers',{...customer,invoiceNumber:randomUUID(),email},admin)).status,409);
+  const invoiceNumber=randomUUID();
+  await payment(invoiceNumber);
+  const second=await h.call('/admin/customers',{...customer,invoiceNumber},admin);
+  assert.equal(second.status,201);
+  assert.notEqual(second.data.code,result.data.code);
+  const partner=await h.call('/admin/partners',{name:'Coffee outlet'},admin);
+  const branch=await h.call('/admin/partner-outlets',{partnerId:partner.data.id,name:'Dhaka',address:'Dhaka 1212',pin:'a#'},admin);
+  assert.equal(branch.status,201,JSON.stringify(branch.data));
+  assert.match(branch.data.code,/^[0-9]{4}$/);
+  const [account]=await rows(h.db,'SELECT id FROM users WHERE email=?',[customer.email]);
+  const accountSession=await h.session(account.id);
+  const vouchers=await h.call('/vouchers',undefined,accountSession);
+  assert.equal(vouchers.data.length,2);
+  assert.ok(vouchers.data.every((v:any)=>v.outlets.some((o:any)=>o.code===branch.data.code)));
+  const legacy=await h.call('/admin/partner-outlets',{partnerId:partner.data.id,name:'Old branch',address:'Dhaka 1200',publish:'no'},admin);
+  const previous='BR-6AE0890A25CC';
+  await h.db.execute('UPDATE outlets SET code=? WHERE id=?',[previous,legacy.data.id]);
+  const published=await h.call('/admin/partner-outlets/'+legacy.data.id+'/publish',{},admin);
+  assert.equal(published.status,200);
+  assert.match(published.data.code,/^[0-9]{4}$/);
+  const refreshed=await h.call('/vouchers',undefined,accountSession);
+  assert.ok(refreshed.data[0].outlets.some((o:any)=>o.code===published.data.code&&o.legacy_code===previous));
+  const created=await h.call('/admin/campaigns',{name:'Coffee',description:'Dhaka',offer:'Free drink',terms:'One time',facePoisha:50000,validityDays:30,startsAt:new Date().toISOString(),endsAt:new Date(Date.now()+86400000).toISOString(),state:'active',automatic:false,outletIds:[branch.data.id]},admin);
+  assert.equal(created.status,201,JSON.stringify(created.data));
+  const check=await h.call('/intents',{voucherId:vouchers.data.find((v:any)=>v.code===second.data.code).id,outletId:branch.data.id,bill:'300',acknowledged:true},accountSession);
+  assert.equal(check.status,201);
+  const redeemed=await h.call('/intents/'+check.data.id+'/confirm',{pin:'a#',idempotencyKey:randomUUID()},accountSession);
+  assert.ok([200,201].includes(redeemed.status),JSON.stringify(redeemed.data));
   const messages=await rows(h.db,"SELECT payload FROM delivery_outbox WHERE delivery_key LIKE 'manual-voucher:%' AND payload LIKE ?",['%'+customer.invoiceNumber+'%']);
   assert.equal(messages.length,1);
   assert.ok(messages[0].payload.message.includes(result.data.code));

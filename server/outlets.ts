@@ -36,7 +36,7 @@ export function outletRouter(pool:Pool){
   await transaction(pool,async db=>{const outlet=await outletAccess(db,res.locals.user,id,true);if(outlet.revision!==value.revision)throw new HttpError(409,'revision_conflict','This branch changed. Reload it before saving.');await db.execute('UPDATE outlets SET name=?,address=?,active=?,latitude=?,longitude=?,opens_at=?,closes_at=?,revision=revision+1 WHERE id=?',[value.name,value.address,value.active,value.latitude===undefined?outlet.latitude:value.latitude,value.longitude===undefined?outlet.longitude:value.longitude,value.opensAt===undefined?outlet.opens_at:value.opensAt,value.closesAt===undefined?outlet.closes_at:value.closesAt,id]);await audit(db,res.locals.user.id,'outlet.updated',id,{active:value.active})});res.json({status:'saved'});
  });
  router.post('/managed-outlets/:id/pin',async(req,res)=>{
-  const id=z.uuid().parse(req.params.id);const pin=z.string().regex(/^\d{6,12}$/).parse(req.body.pin);recent(res.locals.user);await outletAccess(pool,res.locals.user,id);await limit(pool,`pin:rotation:${res.locals.user.id}`,10,3600);
+  const id=z.uuid().parse(req.params.id);const pin=z.string().min(1).parse(req.body.pin);recent(res.locals.user);await outletAccess(pool,res.locals.user,id);await limit(pool,`pin:rotation:${res.locals.user.id}`,10,3600);
   const encoded=hashPin(pin);await transaction(pool,async db=>{await outletAccess(db,res.locals.user,id,true);await db.execute('UPDATE outlets SET pin_hash=?,revision=revision+1 WHERE id=?',[encoded,id]);await audit(db,res.locals.user.id,'outlet.pin_rotated',id)});res.json({status:'rotated'});
  });
  router.post('/managed-outlets/:id/phone/request',async(req,res)=>{

@@ -52,15 +52,15 @@ export async function issue(pool:Pool,input:unknown){
  const value=parsed.data;
  if(!verifyInvoice(value.invoiceNumber,value.email,value.validatedCode,secret))throw new HttpError(401,'invalid_code','Invalid signature.');
  return transaction(pool,async db=>{
-  const id=randomUUID();
-  await db.execute('INSERT INTO invoice_requests (id,invoice_number,signed_email,email_key,phone_unverified,customer_name,reason) VALUES (?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE id=id',[id,value.invoiceNumber,value.email,value.email.toLowerCase(),value.phone,value.customerName??'','no_auto_campaign']);
+  const id=randomUUID(),review=process.env.TEST_UPMIND_REVIEW_ONLY==='true';
+  await db.execute('INSERT INTO invoice_requests (id,invoice_number,signed_email,email_key,phone_unverified,customer_name,reason) VALUES (?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE id=id',[id,value.invoiceNumber,value.email,value.email.toLowerCase(),value.phone,value.customerName??'',review?'staff_review':'no_auto_campaign']);
   const [request]=await rows(db,'SELECT * FROM invoice_requests WHERE invoice_number=? FOR UPDATE',[value.invoiceNumber]);
   if(request.email_key!==value.email.toLowerCase())throw new HttpError(409,'invoice_used','Invoice is associated with another account.');
   if(request.state==='rejected')return {code:200,body:{status:'rejected',invoiceNumber:value.invoiceNumber}};
   let voucher:Record<string,any>|null=(await rows(db,'SELECT offer,expires_at FROM vouchers WHERE request_id=?',[request.id]))[0]??null;
   const existing=!!voucher;
   // An existing pending request remains pending until an administrator approves it.
-  if(!voucher&&request.id===id)voucher=await issueLocked(db,request);
+  if(!review&&!voucher&&request.id===id)voucher=await issueLocked(db,request);
   if(!voucher)return {code:202,body:{status:'pending_review',invoiceNumber:value.invoiceNumber,reason:request.reason,message:'Request is awaiting review.'}};
   return {code:existing?200:201,body:{status:existing?'already_issued':'issued',invoiceNumber:value.invoiceNumber,voucher:{offer:voucher.offer,expiresAt:new Date(voucher.expires_at).toISOString()},loginUrl:loginUrl()}};
  });

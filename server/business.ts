@@ -1,5 +1,6 @@
 import {Router} from 'express';
-import {randomBytes,randomUUID} from 'node:crypto';
+import {shortCode} from './branches.js';
+import {randomUUID} from 'node:crypto';
 import {z} from 'zod';
 import type {Pool} from 'mysql2/promise';
 import {audit} from './security.js';
@@ -28,8 +29,8 @@ export function businessRouter(pool:Pool){
     await audit(db,actor.id,'partner.renamed',partnerId,{previous:partner.name,name:body.name});
    }else{
     const id=randomUUID();
-    await db.execute('INSERT INTO outlets (id,partner_id,code,name,address,active) VALUES (?,?,?,?,?,FALSE)',
-     [id,partnerId,'BR-'+randomBytes(6).toString('hex').toUpperCase(),body.name,body.address]);
+    await shortCode(db,code=>db.execute('INSERT INTO outlets (id,partner_id,code,name,address,active) VALUES (?,?,?,?,?,FALSE)',
+     [id,partnerId,code,body.name,body.address]));
     await db.execute('INSERT INTO memberships(user_id,outlet_id) VALUES (?,?)',[actor.id,id]);
     await audit(db,actor.id,'outlet.created',id,{partnerId});
    }

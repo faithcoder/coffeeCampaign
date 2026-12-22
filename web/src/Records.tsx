@@ -46,6 +46,12 @@ export function Records({page,api,create,changed}:{page:string,api:Api,create:bo
  const [revision,setRevision]=useState(0);
  const [issued,setIssued]=useState<{code:string;email:string;phone:string;invoice:string;expires:string;emailDelivery:string;delivery:string}>();
  const [copied,setCopied]=useState('');
+ const [repeat,setRepeat]=useState<Row>(),[check,setCheck]=useState('');
+ async function addCustomer(existing?:Row){
+  setError('');setNote('');setCheck('');
+  try{setOptions(await api('/admin/issue-options'));toggle('');setRepeat(existing);setAdding(true)}
+  catch(e){setError((e as Error).message)}
+ }
  const [adding,setAdding]=useState(false);
  const [grant,setGrant]=useState(false),[options,setOptions]=useState<Row[]>([]);
  const [partnerId,setPartnerId]=useState(''),[from,setFrom]=useState(''),[to,setTo]=useState('');
@@ -92,13 +98,13 @@ export function Records({page,api,create,changed}:{page:string,api:Api,create:bo
  const why=<label>Decision reason<input value={reason} maxLength={255} onChange={e=>setReason(e.target.value)} placeholder="Explain this action"/></label>;
  function details(r:Row){
   switch(page){
-   case 'Customers':return <form onSubmit={e=>{e.preventDefault();void act('customers/'+r.id+'/name',{name:new FormData(e.currentTarget).get('name'),previous:r.name,reason})}}>
+   case 'Customers':return <><button onClick={()=>addCustomer(r)}>Issue another voucher</button><form onSubmit={e=>{e.preventDefault();void act('customers/'+r.id+'/name',{name:new FormData(e.currentTarget).get('name'),previous:r.name,reason})}}>
     <label>Display name<input name="name" required maxLength={120} defaultValue={r.name}/></label>{why}
     <button disabled={!valid}>Save customer name</button>
-   </form>;
+   </form></>;
 
    case 'Vouchers':return <>
-    <Facts items={[[r.source==='manual'?'Test grant':'Invoice',r.invoice_number],['Code',r.code],['Offer',r.offer],['Issued',date(r.created_at,true)],['Expiry',date(r.expires_at,true)],['Terms',r.terms]]}/>
+    <Facts items={[[r.invoice_number.startsWith('TEST:')?'Test grant':'Invoice',r.invoice_number],['Code',r.code],['Offer',r.offer],['Issued',date(r.created_at,true)],['Expiry',date(r.expires_at,true)],['Terms',r.terms]]}/>
     {r.state==='available'&&<>{why}<p>Both actions permanently disable this voucher.</p>
      {['expire','revoke'].map(action=><button className="quiet" key={action} disabled={!valid} onClick={()=>act('vouchers/'+r.id+'/action',{action,reason})}>{clean(action)} voucher</button>)}</>}
    </>;
@@ -146,8 +152,8 @@ export function Records({page,api,create,changed}:{page:string,api:Api,create:bo
   <p>Check Deliveries for the latest status of each message.</p>
   <button onClick={()=>setIssued(undefined)}>Done</button>
  </Modal>}
- {page==='Customers'&&adding&&<Modal title="Add customer" busy={busy} close={()=>{setAdding(false);setError('')}}>
-  <p>Use a new paid invoice. An existing customer with the same email will receive the voucher in their account.</p>
+ {page==='Customers'&&adding&&<Modal title={repeat?"Issue another voucher":"Add customer"} busy={busy} close={()=>{setAdding(false);setError('')}}>
+  <p>Use an unused paid invoice recorded by Upmind. An existing customer with the same email will receive the voucher in their account.</p>
   <form onSubmit={async e=>{
    e.preventDefault();if(busy)return;
    const form=new FormData(e.currentTarget);
@@ -158,11 +164,18 @@ export function Records({page,api,create,changed}:{page:string,api:Api,create:bo
     setAdding(false);setQ('');setNum(1);load();changed();
    }catch(e){setError((e as Error).message)}finally{setBusy(false)}
   }}>
-   <label>Customer name (optional)<input name="name" maxLength={120}/></label>
-   <label>Email<input type="email" name="email" maxLength={254} required/></label>
-   <label>Mobile number<input name="phone" type="tel" required placeholder="01712345678" maxLength={30}/></label>
+   <label>Customer name (optional)<input defaultValue={repeat?.name} name="name" maxLength={120}/></label>
+   <label>Email<input type="email" defaultValue={repeat?.email} readOnly={!!repeat} onChange={()=>setCheck('')} name="email" maxLength={254} required/></label>
+   <label>Mobile number<input name="phone" type="tel" defaultValue={repeat?.phone} required placeholder="01712345678" maxLength={30}/></label>
    <small>Eligible customers verify their mobile number with a code on first sign-in.</small>
-   <label>Invoice number<input name="invoiceNumber" minLength={3} maxLength={64} required placeholder="A-INV-123456"/></label>
+   <label>Invoice number<input name="invoiceNumber" onChange={()=>setCheck('')} minLength={3} maxLength={64} required placeholder="A-INV-123456"/></label>
+   <button type="button" className="quiet" disabled={busy} onClick={async e=>{
+    const fields=new FormData(e.currentTarget.form!);
+    setBusy(true);setCheck('');setError('');
+    try{setCheck((await api('/admin/customers/check-invoice',{email:fields.get('email'),invoiceNumber:fields.get('invoiceNumber')})).message)}
+    catch(e){setError((e as Error).message)}finally{setBusy(false)}
+   }}>Check invoice</button>
+   {check&&<p role="status">{check}</p>}
    <label>Campaign<select required name="campaignId"><option value="">Choose an active campaign</option>{options.map(o=><option key={o.id} value={o.id}>{o.name} · {money(o.face_poisha)} · {o.validity_days} days</option>)}</select></label>
    {!options.length&&<p role="alert">Activate a campaign with a participating branch first.</p>}
    <label className="check"><input type="checkbox" required name="confirmed"/><span>I verified the paid invoice, campaign eligibility and recipient details.</span></label>
@@ -198,7 +211,7 @@ export function Records({page,api,create,changed}:{page:string,api:Api,create:bo
   <div className="tableTools">
    <div className="search"><Search/><input aria-label={'Search '+page.toLowerCase()} placeholder={'Search '+page.toLowerCase()+'…'} type="search" maxLength={150} value={q} onChange={e=>{setQ(e.target.value);setNum(1);toggle('')}}/></div>
    {states.length>0&&<select aria-label="Filter by status" value={status} onChange={e=>{setStatus(e.target.value);setNum(1);toggle('')}}><option value="">All statuses</option>{states.map(s=><option key={s} value={s}>{clean(s)}</option>)}</select>}
-   {page==='Customers'&&<button onClick={async()=>{toggle('');setNote('');setError('');try{setOptions(await api('/admin/issue-options'));setAdding(true)}catch(e){setError((e as Error).message)}}}><Plus/>Add customer</button>}
+   {page==='Customers'&&<button onClick={()=>addCustomer()}><Plus/>Add customer</button>}
    {page==='Vouchers'&&<button onClick={async()=>{toggle('');try{setOptions(await api('/admin/issue-options'));setGrant(true)}catch(e){setError((e as Error).message)}}}><Plus/>Issue voucher</button>}
    {page==='Payouts'&&<button onClick={()=>{toggle('');setReserve(true)}}><Plus/>New payout</button>}
    {page==='Partners'&&<button onClick={()=>setSetup(true)}><Plus/>Add partner</button>}

@@ -4,7 +4,8 @@ import {randomBytes,randomUUID} from 'node:crypto';
 import type {Pool} from 'mysql2/promise';
 import {z} from 'zod';
 import {rows,transaction,HttpError} from './sql.js';
-import {audit,hash,limit} from './security.js';
+import {shortCode,publishBranch} from './branches.js';
+import {audit,hash,limit,hashPin} from './security.js';
 
 
 const name=z.string().trim().min(1).max(120);
@@ -13,15 +14,31 @@ const contact=z.object({
  admin_email:z.union([z.email().max(254),z.literal('')]).default(''),
  admin_phone:z.string().trim().regex(/^(?:\+?\d[\d ()-]{4,22}\d)?$/).default('')
 });
-const branchFields=contact.extend({name,address:z.string().trim().min(3).max(500)});
+const branchFields=contact.extend({name,pin:z.string().optional(),publish:z.enum(['yes','no']).default('yes'),address:z.string().trim().min(3).max(500)});
 async function addBranch(db:import('mysql2/promise').PoolConnection,partnerId:string,b:z.infer<typeof branchFields>){
- const id=randomUUID(),code='BR-'+randomBytes(6).toString('hex').toUpperCase();
- await db.execute('INSERT INTO outlets(id,partner_id,code,name,address,admin_name,admin_email,admin_phone) VALUES (?,?,?,?,?,?,?,?)',
-  [id,partnerId,code,b.name,b.address,b.admin_name,b.admin_email,b.admin_phone]);
- return {id,code};
+ const id=randomUUID(),pin=b.pin?hashPin(b.pin):null;
+ const code=await shortCode(db,c=>db.execute('INSERT INTO outlets(id,partner_id,code,name,address,admin_name,admin_email,admin_phone,pin_hash) VALUES (?,?,?,?,?,?,?,?,?)',
+  [id,partnerId,c,b.name,b.address,b.admin_name,b.admin_email,b.admin_phone,pin]));
+ const campaigns=b.publish==='yes'?await publishBranch(db,id):0;
+ return {id,code,campaigns};
 }
 export function partnerAdminRouter(pool:Pool){
  const router=Router(); // Mounted after the administrator authorization middleware.
+ router.post('/partner-outlets/:id/publish',async(req,res)=>{
+  const id=z.uuid().parse(req.params.id);
+  res.json(await transaction(pool,async db=>{
+   const [branch]=await rows(db,"SELECT code FROM outlets WHERE id=? AND active=1 AND archived=0 FOR UPDATE",[id]);
+   if(!branch)throw new HttpError(409,'inactive','Activate this branch first.');
+   let code=branch.code;
+   if(/^BR-[0-9A-F]{12}$/i.test(code)){
+    code=await shortCode(db,c=>db.execute('UPDATE outlets SET code=? WHERE id=?',[c,id]));
+    await audit(db,res.locals.user.id,'branch.short_code',id,{previous:branch.code});
+   }
+   const campaigns=await publishBranch(db,id);
+   await audit(db,res.locals.user.id,'branch.published',id,{campaigns});
+   return {code,campaigns};
+  }));
+ });
  router.get('/partner-options',async(_req,res)=>{
   res.json(await rows(pool,'SELECT id,name FROM partners WHERE archived=0 ORDER BY name,id'));
  });

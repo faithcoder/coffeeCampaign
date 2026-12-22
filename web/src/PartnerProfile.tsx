@@ -5,6 +5,15 @@ import {ArrowLeft,Plus,Search} from 'lucide-react';
 
 type Entry={id:string;name:string;address?:string;code?:string;active?:number;admin_name:string;admin_email:string;admin_phone:string};
 type Profile=Entry&{branches:Entry[]};
+export function BranchOptions({prefix=''}:{prefix?:string}){
+ return <>
+  <label>Cashier PIN (optional)<input type="password" autoComplete="new-password" name={prefix+'pin'}/></label>
+  <label>Voucher availability<select name={prefix+'publish'}>
+   <option value="yes">All active and scheduled campaigns, including valid vouchers</option>
+   <option value="no">Assign campaigns later</option>
+  </select></label>
+ </>;
+}
 export function AdminContact({entry,prefix='',branch=false}:{entry?:Entry;prefix?:string;branch?:boolean}){
  return <fieldset><legend>{branch?'Branch administrator':'Partner administrator'}</legend>
  <label>Name<input name={prefix+'admin_name'} maxLength={120} defaultValue={entry?.admin_name}/></label>
@@ -94,10 +103,15 @@ export function PartnerProfile({id,api,changed,removed,payout}:{payout:()=>void;
    :edit!==undefined?<form onSubmit={e=>{e.preventDefault();const form=e.currentTarget;void run(()=>save(form))}}>
     <label>{edit===partner?'Partner name':'Branch name'}<input required name="name" defaultValue={edit?.name} maxLength={120}/></label>
     {edit!==partner&&<label>Branch address<input required name="address" defaultValue={edit?.address} minLength={3} maxLength={500}/></label>}
+    {edit===null&&<BranchOptions/>}
     <AdminContact entry={edit??undefined} branch={edit!==partner}/><button disabled={busy}>Save</button><button className="quiet" type="button" disabled={busy} onClick={close}>Cancel</button>
    </form>:selected&&<>
     <p>{selected.address}</p><code>{selected.code}</code> · {selected.active?'Active':'Inactive'}
     {contact(selected)}
+    {selected.active===1&&<button disabled={busy} onClick={()=>run(async()=>{
+     const result=await api('/admin/partner-outlets/'+selected.id+'/publish',{});
+     close();await load();changed();notice('Branch '+result.code+' linked to '+result.campaigns+' campaigns.');
+    })}>Include in all active and scheduled campaigns and valid vouchers</button>}
     <button disabled={busy} onClick={()=>setEdit(selected)}>Edit branch</button>
     <button disabled={busy} className="quiet" onClick={()=>setConfirm(selected)}>Remove branch</button>
    </>}
