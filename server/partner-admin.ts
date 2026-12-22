@@ -4,7 +4,7 @@ import {randomBytes,randomUUID} from 'node:crypto';
 import type {Pool} from 'mysql2/promise';
 import {z} from 'zod';
 import {rows,transaction,HttpError} from './sql.js';
-import {audit,hash} from './security.js';
+import {audit,hash,limit} from './security.js';
 
 
 const name=z.string().trim().min(1).max(120);
@@ -70,7 +70,7 @@ export function partnerAdminRouter(pool:Pool){
   });res.json({status:'saved'});
  });
  router.get('/partner-outlets',async(_req,res)=>res.json(await rows(pool,'SELECT o.id,o.name,o.address,o.code,o.active,o.partner_id,p.name AS partner_name FROM outlets o JOIN partners p ON p.id=o.partner_id WHERE o.archived=0 ORDER BY p.name,o.name')));
- router.get('/partner-invitations',async(_req,res)=>res.json(await rows(pool,'SELECT i.id,i.email,i.name,i.state,i.expires_at,i.created_at FROM partner_invitations i ORDER BY created_at DESC LIMIT 200')));
+ router.get('/partner-invitations',async(_req,res)=>res.json(await rows(pool,"SELECT i.id,i.email,i.name,IF(i.state='pending' AND i.expires_at<=UTC_TIMESTAMP(3),'expired',i.state) state,i.expires_at,i.created_at FROM partner_invitations i ORDER BY created_at DESC LIMIT 200" )));
  router.get('/partner-memberships',async(_req,res)=>res.json(await rows(pool,'SELECT m.manages_business,u.id AS user_id,u.email,u.name,o.id AS outlet_id,o.name AS outlet_name,p.name AS partner_name FROM memberships m JOIN users u ON u.id=m.user_id JOIN outlets o ON o.id=m.outlet_id JOIN partners p ON p.id=o.partner_id ORDER BY u.email,o.name')));
  router.post('/partner-invitations',async(req,res)=>{
   const body=z.object({email:z.email().max(254),name:z.string().min(1).max(120),outletIds:z.array(z.uuid()).min(1).max(200),managesBusiness:z.boolean().default(false)}).parse(req.body);
@@ -87,6 +87,19 @@ export function partnerAdminRouter(pool:Pool){
    await enqueueMessage(db,`invitation:${id}`,'email',{to:email,template:'partner_invitation',url:`${process.env.APP_URL??'http://localhost:5173'}/invite/${token}`});
    await audit(db,res.locals.user.id,'partner.invited',id,{outletIds:body.outletIds});
   });res.status(201).json({id,status:'pending'});
+ });
+ router.post(['/partner-invitations/:id/link','/partner-invitations/:id/resend'],async(req,res)=>{
+  const id=z.uuid().parse(req.params.id),resend=req.path.endsWith('/resend');
+  if(resend)await limit(pool,'invite-resend:'+id,3,3600);
+  const result=await transaction(pool,async db=>{
+   const [invite]=await rows(db,"SELECT i.email,d.payload FROM partner_invitations i JOIN delivery_outbox d ON d.delivery_key=CONCAT('invitation:',i.id) WHERE i.id=? AND i.state='pending' AND i.expires_at>UTC_TIMESTAMP(3) FOR UPDATE",[id]);
+   if(!invite?.payload.url)throw new HttpError(409,'inactive','Invitation unavailable. Refresh Team access.');
+   const url=invite.payload.url;
+   if(resend)await enqueueMessage(db,'invite-resend:'+id+':'+randomUUID(),'email',{to:invite.email,template:'partner_invitation',url});
+   await audit(db,res.locals.user.id,resend?'partner.resent':'partner.link',id);
+   return resend?{status:'queued'}:{url};
+  });
+  res.json(result);
  });
  router.post('/partner-invitations/:id/revoke',async(req,res)=>{
   const id=z.uuid().parse(req.params.id);const reason=z.string().min(3).max(255).parse(req.body.reason);

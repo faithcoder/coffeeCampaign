@@ -8,7 +8,7 @@ import {sampleLogin} from './templates.js';
 const common={revision:z.number().int().min(0),secret:z.string().max(1024).default('')};
 export const settings=z.discriminatedUnion('channel',[
  z.object({...common,channel:z.literal('email'),host:z.hostname(),port:z.number().int().min(1).max(65535),
-  tls:z.enum(['TLS','STARTTLS']),sender:z.email().max(254),username:z.string().trim().min(1).max(254)}).strict(),
+  senderName:z.string().trim().max(100).regex(/^[^\r\n]*$/).optional(),tls:z.enum(['TLS','STARTTLS']),sender:z.email().max(254),username:z.string().trim().min(1).max(254)}).strict(),
  z.object({...common,channel:z.literal('sms'),provider:z.string().trim().min(1).max(100),
   endpoint:z.string().max(400).refine(value=>{
    if(!value)return true;

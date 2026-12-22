@@ -10,9 +10,9 @@ type Fields=Record<string,string>;
 const example={code:'000000',name:'Demo Customer',phone:'01700000000',posCode:'HC-7K4M',amount:'400.00',url:'https://example.test/dashboard'};
 const definitions=[
  {name:'email_login',label:'Email sign-in',channel:'email',body:'Your verification code is {code}. It expires in five minutes.'},
- {name:'sms_login',label:'SMS sign-in',channel:'sms',body:'Your verification code is {code}. It expires in five minutes.'},
- {name:'verify_phone',label:'Phone verification',channel:'sms',body:'Your phone verification code is {code}.'},
- {name:'verify_shop_phone',label:'Branch phone verification',channel:'sms',body:'Your branch verification code is {code}.'},
+ {name:'sms_login',label:'SMS sign-in',channel:'sms',body:'Your Hosting.com OTP is {code}'},
+ {name:'verify_phone',label:'Phone verification',channel:'sms',body:'Your Hosting.com OTP is {code}'},
+ {name:'verify_shop_phone',label:'Branch phone verification',channel:'sms',body:'Your Hosting.com OTP is {code}'},
  {name:'shop_verification',label:'Shop verification',channel:'sms',body:'{name}, {phone}. Requested discount BDT {amount}.'},
  {name:'voucher_expiry',label:'Voucher expiry reminder',channel:'email',body:'Your voucher expires within 24 hours. Check the expiry time and participating branches. {url}'},
  {name:'redemption_success',label:'Successful redemption',channel:'email',body:'Your voucher was redeemed for BDT {amount}. Upload your receipt or review the visit. {url}'},
@@ -46,7 +46,7 @@ export async function enqueueMessage(db:Database,key:string,channel:Channel,payl
  const spec=definition(name);
  if(channel!==spec.channel)throw new Error('Invalid template channel');
  const [saved]=await rows(db,'SELECT body,revision FROM delivery_templates WHERE name=?',[name]);
- const message=render(name,saved?.body??spec.body,payload);
+ const message=channel==='sms'&&payload.code?'Your Hosting.com OTP is '+payload.code:render(name,saved?.body??spec.body,payload);
  // Only the rendered text needs customer details. Keep the existing inbox contract.
  const {name:customer,phone,amount,...rest}=payload;
  await enqueue(db,key,channel,{...rest,message,templateRevision:saved?.revision??0});

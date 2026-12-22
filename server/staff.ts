@@ -1,0 +1,34 @@
+import {randomBytes,randomUUID,scrypt,timingSafeEqual} from 'node:crypto';
+import {z} from 'zod';
+import type {Pool} from 'mysql2/promise';
+import {rows,transaction,HttpError} from './sql.js';
+import {audit} from './security.js';
+
+export const owner='abdullah.alarif@hosting.com';
+export const credentials=z.object({email:z.email().max(254).toLowerCase(),password:z.string().min(12).max(128)}).strict();
+function derive(password:string,salt:string){
+ return new Promise<Buffer>((resolve,reject)=>scrypt(password,salt,64,{N:32768,r:8,p:3,maxmem:64*1024*1024},(err,key)=>err?reject(err):resolve(key)));
+}
+export async function addStaff(pool:Pool,input:unknown,actor?:string){
+ const {email,password}=credentials.parse(input);
+ if((!actor)!==(email===owner))throw new HttpError(403,'reserved','Reserved account.');
+ const salt=randomBytes(16).toString('hex'),encoded=salt+':'+(await derive(password,salt)).toString('hex');
+ return transaction(pool,async db=>{
+  const id=randomUUID();
+  try{
+   await db.execute("INSERT INTO users(id,email,name,role) VALUES (?,?,?,'admin')",[id,email,actor?email.slice(0,120):'Super Admin']);
+  }catch(e:any){
+   if(e.code==='ER_DUP_ENTRY')throw new HttpError(409,'exists','Email already registered. Existing access was preserved.');
+   throw e;
+  }
+  await db.execute('INSERT INTO staff_credentials(user_id,password_hash) VALUES (?,?)',[id,encoded]);
+  await audit(db,actor??id,'admin.created',id);
+ });
+}
+export async function authenticateStaff(pool:Pool,email:string,password:string){
+ const [account]=await rows(pool,"SELECT u.id,u.email,c.password_hash FROM users u JOIN staff_credentials c ON u.id=c.user_id WHERE u.email=? AND u.role='admin'",[email]);
+ const [salt,digest]=account?.password_hash.split(':')??['dummy','00'.repeat(64)];
+ const valid=timingSafeEqual(await derive(password,salt),Buffer.from(digest,'hex'));
+ if(!account||!valid||account.email!==email)throw new HttpError(401,'invalid_login','Check your email and password.');
+ return account.id as string;
+}

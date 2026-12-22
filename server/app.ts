@@ -36,7 +36,7 @@ export function createApp(pool?:Pool) {
  }
  app.use('/api',(_req,res)=>res.status(503).json({status:'error',error:'not_configured',message:'This capability is not enabled yet.'}));
  app.use(express.static(path.resolve('dist/web')));
- app.get(['/dashboard','/staff','/r/:code','/invite/:token'],(_req,res)=>res.sendFile(path.resolve('dist/web/index.html')));
+ app.get(['/dashboard','/staff','/superass','/partner','/r/:code','/invite/:token'],(_req,res)=>res.sendFile(path.resolve('dist/web/index.html')));
  app.use((error:any,_req:express.Request,res:express.Response,_next:express.NextFunction)=>{
   const status=error instanceof HttpError?error.status:error instanceof ZodError?422:error.type==='entity.parse.failed'?400:error.code==='LIMIT_FILE_SIZE'?413:503;
   if(status===429)res.setHeader('Retry-After','60');

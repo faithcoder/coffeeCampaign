@@ -57,6 +57,10 @@ test('Partner invitations require recipient OTP, enforce role boundaries and sup
   await runTestWorker(h.db);const [mail]=await rows(h.db,'SELECT payload FROM message_inbox WHERE delivery_key=?',[`invitation:${invite.data.id}`]);const invitationToken=mail.payload.url.split('/').at(-1);
   const unknown=await h.call('/auth/request',{email:invitedEmail});assert.equal((await rows(h.db,'SELECT id FROM otp_challenges WHERE id=?',[unknown.data.challengeId])).length,0);
   await h.db.execute('DELETE FROM rate_limits WHERE bucket=?',[hash(`otp:contact:${invitedEmail}`)]);
+  const endpoint='/admin/partner-invitations/'+invite.data.id;
+  assert.equal((await h.call(endpoint+'/link',{},adminSession)).data.url,mail.payload.url);
+  assert.equal((await h.call(endpoint+'/resend',{},customerSession)).status,403);
+  assert.equal((await h.call(endpoint+'/resend',{},adminSession)).status,200);
   const request=await h.call('/auth/request',{email:invitedEmail,invitationToken});assert.equal(request.status,200);
   assert.equal((await rows(h.db,'SELECT id FROM users WHERE email=?',[invitedEmail])).length,0,'Invitation alone cannot create an account');
   const verified=await h.call('/auth/verify',{challengeId:request.data.challengeId,code:await h.code(`otp:${request.data.challengeId}`)});assert.equal(verified.status,200);
@@ -115,4 +119,25 @@ test('Test admin requires a valid single-use inbox OTP and loses access when the
   delete process.env.TEST_ADMIN_MFA_REQUIRED;
   assert.equal((await h.call('/me',undefined,session)).status,401);
  }finally{process.env=prior;await h.close()}
+});
+
+test('Owner password plus single-use OTP grants exclusive staff creation',{skip:process.env.DISPOSABLE_OWNER_TEST!=='yes'},async()=>{
+ const h=await harness();
+ try{
+  const {addStaff,owner}=await import('../server/staff.js');
+  const password=randomUUID(),email=randomUUID()+'@example.test';
+  await addStaff(h.db,{email:owner,password});
+  const login=await h.call('/auth/password',{email:owner,password,superLogin:true});
+  assert.equal(login.status,200);
+  assert.equal(login.cookie,'');
+  const challengeId=login.data.challengeId,code=await h.code('otp:'+challengeId);
+  const verified=await h.call('/auth/verify',{challengeId,code});
+  assert.equal(verified.status,200);
+  assert.equal((await h.call('/auth/verify',{challengeId,code})).status,401);
+  const session={cookie:verified.cookie,csrf:verified.data.csrf};
+  assert.equal((await h.call('/admin/users',{email,password},session)).status,201);
+  const staff=await h.call('/auth/password',{email,password,superLogin:false});
+  assert.equal(staff.status,200);
+  assert.equal((await h.call('/admin/users',{email,password},{cookie:staff.cookie,csrf:staff.data.csrf})).status,403);
+ }finally{await h.close()}
 });

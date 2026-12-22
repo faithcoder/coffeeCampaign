@@ -1,3 +1,4 @@
+import {addStaff} from './staff.js';
 import {voucherAdmin} from './voucher-admin.js';
 import {overview} from './overview.js';
 import {templateRouter} from './templates.js';
@@ -17,6 +18,13 @@ import {issueLocked} from './issuance.js';
 export function adminRouter(pool:Pool){
  const router=Router();router.use((_req,res,next)=>{if(res.locals.user.role!=='admin')throw new HttpError(403,'forbidden','Administrator access required.');next()});router.use(voucherAdmin(pool));router.use(templateRouter(pool));router.use(settingsRouter(pool));router.use(paymentRouter(pool));router.use(deliveryAdminRouter(pool));router.use(partnerAdminRouter(pool));router.use(campaignRouter(pool));
  const tables:Record<string,string>={vouchers:'vouchers',campaigns:'campaigns',requests:'invoice_requests',customers:'users',partners:'partners',redemptions:'redemptions',receipts:'receipts',payouts:'payout_batches',deliveries:'delivery_outbox',audit:'audit_events'};
+ router.post('/users',async(req,res)=>{
+  const actor=res.locals.user;
+  if(!actor.superUser)throw new HttpError(403,'owner_only','Super administrator required.');
+  if(!(Date.now()-new Date(actor.authenticated_at).getTime()<900000))throw new HttpError(403,'expired','Sign in again before adding users.');
+  await addStaff(pool,req.body,actor.id);
+  res.status(201).json({created:true});
+ });
  router.get('/integrations',async(_req,res)=>{
   const events=await rows(pool,"SELECT id,created_at,detail FROM audit_events WHERE action='upmind.request' ORDER BY created_at DESC,id DESC LIMIT 30");
   res.json({configured:!!process.env.TEST_SIGNING_SECRET,voucherEmailOwner:readConfig().voucherEmailOwner,events});

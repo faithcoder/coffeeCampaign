@@ -11,6 +11,7 @@ import './style.css';
 type Voucher={pos_code:string;id:string;source:string;percent_bps:number|null;description:string;has_banner:boolean;offer:string;face_poisha:number;expires_at:string;state:string;code:string;invoice_number:string;terms:string;outlets:Branch[]};
 const money=(n:number)=>new Intl.NumberFormat('en-BD',{style:'currency',currency:'BDT'}).format(n/100);
 const date=(value:string)=>new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Dhaka',dateStyle:'medium',timeStyle:'short'}).format(new Date(value));
+import {Staff} from './Staff';
 let csrf='';
 async function api(path:string,body?:unknown){const response=await fetch('/api'+path,{method:body?'POST':'GET',headers:body instanceof FormData?{'X-CSRF-Token':csrf}:body?{'Content-Type':'application/json','X-CSRF-Token':csrf}:{},body:body instanceof FormData?body:body?JSON.stringify(body):undefined});const data=await response.json();if(!response.ok)throw new Error(data.message??'Unable to complete this request.');return data}
 const customerPages=[['vouchers','Vouchers'],['redemptions','Redemptions'],['profile','Profile']];
@@ -58,6 +59,8 @@ function App(){
  },[]);
  const pages=user?.role==='partner'?partnerPages:customerPages;
  const section=pages.find(([key])=>key===fragment)?.[0]??pages[0][0];
+ const [legacy,setLegacy]=useState(false);
+ const owner=location.pathname==='/superass',partner=location.pathname==='/partner'||location.pathname.startsWith('/invite/');
  const staff=location.pathname==='/staff';
  const demoEmail='admin@example.test';
  const showDemo=staff&&localAdmin&&!challenge&&loginMethod==='email'&&!location.pathname.startsWith('/invite/');
@@ -73,18 +76,18 @@ function App(){
  const preview=Math.round(Number(bill)*100);const covered=selected?Math.min(Math.floor(preview*(selected.percent_bps??10000)/10000),Number(selected.face_poisha)):0;
  async function signOut(){
   await api('/logout',{});
-  history.replaceState(null,'',user?.role==='customer'?'/dashboard':'/staff');
-  setFragment('');setUser(null);setChallenge('');setEmail('');setCode('');setMfaCode('');
+  history.replaceState(null,'',user?.role==='customer'?'/dashboard':user?.superUser?'/superass':user?.role==='partner'?'/partner':'/staff');
+  setLegacy(false);setFragment('');setUser(null);setChallenge('');setEmail('');setCode('');setMfaCode('');
   setIntent(null);setSelected(null);setSuccess(null);setLoginMethod('email');setPin('');
  }
  if(user?.role==='admin')return <Admin localInbox={user.localInbox} api={api} user={user} error={error} logout={()=>act(signOut)}/>;
- return <><header><a href="/">hosting<span>.com</span></a><div className="headerActions"><span className="badge">TEST WORKSPACE</span>{user&&<button className="quiet" disabled={busy} onClick={()=>act(signOut)}>Sign out</button>}</div></header>
- <main className={user?.role==="customer"?"customerHome":user?.role==="partner"?"partnerHome":undefined}>{error&&<div className="error" role="alert">{error}</div>}{loading?<p role="status">Loading your workspace…</p>:!user?<div className="welcome"><div><p className="eyebrow">COFFEE & FOOD CAMPAIGN</p><h1>Coffee &amp; Food vouchers</h1><p className="intro">{staff?'Sign in to manage your branch or campaign.':'Sign in to use your voucher at a participating branch.'}</p></div><section className="login"><h2>{staff?'Staff sign-in':'Find your vouchers'}</h2><p>{staff?'Use your partner or administrator account.':'Use your invoice email or verified phone number.'}</p><form onSubmit={e=>{e.preventDefault();void act(async()=>{if(demoSelected)return enterDemo();if(!challenge){const result=await api('/auth/request',{contact:email,...(location.pathname.startsWith('/invite/')?{invitationToken:location.pathname.slice(8)}:{})});setTestOtpOnly(result.testOtpOnly===true);setChallenge(result.challengeId)}else{await api('/auth/verify',{challengeId:challenge,code,mfaCode});if(location.pathname.startsWith('/invite/'))window.history.replaceState(null,'','/dashboard');await refresh()}})}}><label>Sign-in method<select disabled={!!challenge||location.pathname.startsWith('/invite/')} value={loginMethod} onChange={e=>{setLoginMethod(e.target.value as 'email'|'phone');setEmail('')}}><option value="email">Email address</option><option value="phone">Verified phone number</option></select></label><label>{loginMethod==='email'?'Email address':'Verified phone number'}<input type={loginMethod==='email'?'email':'tel'} autoComplete={loginMethod==='email'?'email':'tel'} required value={email} disabled={!!challenge} onChange={e=>setEmail(e.target.value)}/></label>{challenge&&<><label>Verification code<input inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required value={code} onChange={e=>setCode(e.target.value)}/></label>{staff&&!testOtpOnly&&<label>Authenticator code (administrators only)<input inputMode="numeric" autoComplete="off" maxLength={6} value={mfaCode} onChange={e=>setMfaCode(e.target.value)}/></label>}<p className="hint">Test codes are available in the local developer inbox. No email or SMS is sent.</p></>}<button disabled={busy}>{busy?'Please wait…':challenge?'Verify & continue':demoSelected?'Sign in as demo admin':'Send verification code'}</button>{challenge&&<button type="button" className="quiet" onClick={()=>{setChallenge('');setCode('')}}>Change sign-in details</button>}</form>
+ return <><header><a href="/">hosting<span>.com</span></a><div className="headerActions">{user&&<button className="quiet" disabled={busy} onClick={()=>act(signOut)}>Sign out</button>}</div></header>
+ <main className={user?.role==="customer"?"customerHome":user?.role==="partner"?"partnerHome":undefined}>{error&&<div className="error" role="alert">{error}</div>}{loading?<p role="status">Loading your workspace…</p>:!user&&(owner||staff&&!legacy)?<div className="welcome"><div><p className="eyebrow">CAMPAIGN MANAGEMENT</p><h1>Coffee &amp; Food vouchers</h1></div><Staff api={api} owner={owner} done={refresh} legacy={staff?()=>setLegacy(true):undefined}/></div>:!user?<div className="welcome"><div><p className="eyebrow">COFFEE & FOOD CAMPAIGN</p><h1>Coffee &amp; Food vouchers</h1><p className="intro">{staff||partner?'Sign in to manage your branch or campaign.':'Sign in to use your voucher at a participating branch.'}</p></div><section className="login"><h2>{partner?'Partner sign-in':staff?'Administrator sign-in':'Find your vouchers'}</h2><p>{staff||partner?'Use your registered account.':'Use your invoice email or verified phone number.'}</p><form onSubmit={e=>{e.preventDefault();void act(async()=>{if(demoSelected)return enterDemo();if(!challenge){const result=await api('/auth/request',{contact:email,...(location.pathname.startsWith('/invite/')?{invitationToken:location.pathname.slice(8)}:{})});setTestOtpOnly(result.testOtpOnly===true);setChallenge(result.challengeId)}else{await api('/auth/verify',{challengeId:challenge,code,mfaCode});if(location.pathname.startsWith('/invite/'))window.history.replaceState(null,'','/dashboard');await refresh()}})}}><label>Sign-in method<select disabled={!!challenge||location.pathname.startsWith('/invite/')} value={loginMethod} onChange={e=>{setLoginMethod(e.target.value as 'email'|'phone');setEmail('')}}><option value="email">Email address</option><option value="phone">Verified phone number</option></select></label><label>{loginMethod==='email'?'Email address':'Verified phone number'}<input type={loginMethod==='email'?'email':'tel'} autoComplete={loginMethod==='email'?'email':'tel'} required value={email} disabled={!!challenge} onChange={e=>setEmail(e.target.value)}/></label>{challenge&&<><label>Verification code<input inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required value={code} onChange={e=>setCode(e.target.value)}/></label>{staff&&!testOtpOnly&&<label>Authenticator code (administrators only)<input inputMode="numeric" autoComplete="off" maxLength={6} value={mfaCode} onChange={e=>setMfaCode(e.target.value)}/></label>}<p className="hint">Codes expire in five minutes. Local test codes appear in the developer inbox.</p></>}<button disabled={busy}>{busy?'Please wait…':challenge?'Verify & continue':demoSelected?'Sign in as demo admin':'Send verification code'}</button>{challenge&&<button type="button" className="quiet" onClick={()=>{setChallenge('');setCode('')}}>Change sign-in details</button>}</form>
  {showDemo&&<div className="demoLogin">
   <p className="hint">Local development · No codes required for {demoEmail}</p>
   {!demoSelected&&<button className="quiet" type="button" disabled={busy} onClick={()=>act(enterDemo)}>Sign in as demo admin</button>}
  </div>}
- <a href={staff?"/dashboard":"/staff"}>{staff?"Customer sign-in":"Partner or administrator sign-in"}</a></section></div>:<>
+ </section></div>:<>
  <p className="eyebrow">{user.role==='partner'?'Partner workspace':'Customer dashboard'}</p>
  <h1 className="dashboardTitle">Hello, {user.name.split(' ')[0]}.</h1>
  {!success&&!selected&&<nav className="workspaceNav" aria-label="Workspace sections">{pages.map(([key,label])=><a key={key} href={'#'+key} aria-current={section===key?'page':undefined}>{label}</a>)}</nav>}
@@ -115,6 +118,6 @@ function App(){
  {(section==='partner-statement'||section==='redemptions')&&<VisitHistory api={api} role={user.role} onOpen={setSuccess}/>}
  {section==='branch-management'&&<OutletManagement api={api}/>}
  {section==='profile'&&<PhoneSettings api={api} profile={user}/>}
- </>}</>}<aside>Test workspace. Messages go to the local inbox.</aside></main></>;
+ </>}</>}</main></>;
 }
 createRoot(document.getElementById('root')!).render(<React.StrictMode><App/></React.StrictMode>);

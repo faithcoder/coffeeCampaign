@@ -1,15 +1,23 @@
 import {useEffect,useState} from 'react';
 type Api=(path:string,body?:unknown)=>Promise<any>;
-type Config={channel:'email'|'sms';revision:number;configured:boolean;sender:string;host?:string;port?:number;tls?:string;username?:string;endpoint?:string;provider?:string};
+type Config={channel:'email'|'sms';revision:number;configured:boolean;sender:string;senderName?:string;host?:string;port?:number;tls?:string;username?:string;endpoint?:string;provider?:string};
 const defaults:Config[]=[
  {channel:'email',revision:0,configured:false,sender:'',host:'',port:587,tls:'STARTTLS',username:''},
- {channel:'sms',revision:0,configured:false,sender:'',provider:''}
+ {channel:'sms',revision:0,configured:false,sender:'Hosting.com',provider:'BulkSMSBD',endpoint:'https://bulksmsbd.net/api/smsapi'}
 ];
 
 function Channel({config,api}:{config:Config;api:Api}){
  const [saved,setSaved]=useState(config),[busy,setBusy]=useState(false),[message,setMessage]=useState('');
  const email=saved.channel==='email';
  const [dirty,setDirty]=useState(false);
+ const [recipient,setRecipient]=useState('');
+ async function remote(send:boolean){
+  setBusy(true);setMessage('');
+  try{
+   const r=await api('/admin/delivery-settings/provider',{channel:saved.channel,...(send?{to:recipient}:{})});
+   setMessage(r.message);
+  }catch(e){setMessage((e as Error).message)}finally{setBusy(false)}
+ }
  async function sample(){
   setBusy(true);setMessage('');
   try{
@@ -30,12 +38,12 @@ function Channel({config,api}:{config:Config;api:Api}){
    e.preventDefault();
    const form=e.currentTarget,fields=new FormData(form);
    const data={channel:saved.channel,revision:saved.revision,secret:fields.get('secret'),sender:fields.get('sender'),
-    ...(email?{host:fields.get('host'),port:Number(fields.get('port')),tls:fields.get('tls'),username:fields.get('username')}:{provider:fields.get('provider'),endpoint:fields.get('endpoint')})};
+    ...(email?{senderName:fields.get('senderName'),host:fields.get('host'),port:Number(fields.get('port')),tls:fields.get('tls'),username:fields.get('username')}:{provider:fields.get('provider'),endpoint:fields.get('endpoint')})};
    setBusy(true);setMessage('');
    try{
     setSaved(await api('/admin/delivery-settings',data));
     (form.elements.namedItem('secret') as HTMLInputElement).value='';
-    setDirty(false);setMessage('Saved for Test. External delivery stays off.');
+    setDirty(false);setMessage('Settings saved. Only allowlisted destinations can receive messages.');
    }catch(error){setMessage((error as Error).message)}finally{setBusy(false)}
   }}>
    {email?<>
@@ -44,17 +52,23 @@ function Channel({config,api}:{config:Config;api:Api}){
      <label>Port<input name="port" type="number" required min="1" max="65535" defaultValue={saved.port}/></label>
      <label>Encryption<select name="tls" defaultValue={saved.tls}><option>STARTTLS</option><option>TLS</option></select></label>
     </div>
-    <label>Username<input name="username" required defaultValue={saved.username}/></label>
+    <label>Sender name<input name="senderName" defaultValue={saved.senderName??'Hosting.com'} maxLength={100}/></label>
+    <label>Mailbox username<input name="username" required defaultValue={saved.username}/></label>
    </>:<><label>SMS provider<input name="provider" required defaultValue={saved.provider}/></label>
    <label>Gateway endpoint (optional)<input type="url" name="endpoint" placeholder="https://gateway.example.test/messages" defaultValue={saved.endpoint}/></label>
-   <small>HTTPS only. Keep credentials and query parameters out of the URL.</small></>}
+   <small>Use BulkSMSBD with https://bulksmsbd.net/api/smsapi. Enter a fresh key below.</small></>}
    <label>{email?'Sender email':'Sender ID'}<input type={email?'email':'text'} name="sender" required defaultValue={saved.sender}/></label>
-   <label>{email?'SMTP password':'SMS API key'}<input name="secret" type="password" autoComplete="new-password" required={!saved.configured} placeholder={saved.configured?'Saved · leave blank to keep':'Test credential only'}/></label>
+   <label>{email?'SMTP password':'SMS API key'}<input name="secret" type="password" autoComplete="new-password" required={!saved.configured} placeholder={saved.configured?'Saved · leave blank to keep':'Enter credential'}/></label>
    <button disabled={busy}>Save {email?'email':'SMS'} settings</button>
    {saved.configured&&<button type="button" className="quiet" disabled={busy||dirty} onClick={check}>Check saved {email?'email':'SMS'} locally</button>}
    {saved.configured&&<button type="button" className="quiet" disabled={busy||dirty} onClick={sample}>Queue sample {email?'email':'SMS'}</button>}
-   <p role="status">{message}</p>
   </form>
+  {saved.configured&&<>
+   <button disabled={busy||dirty} className="quiet" onClick={()=>remote(false)}>{email?'Test SMTP connection':'Check SMS balance'}</button>
+   <label>Approved test {email?'email':'mobile number'}<input value={recipient} type={email?'email':'tel'} onChange={e=>setRecipient(e.target.value)}/></label>
+   <button disabled={busy||dirty||!recipient.trim()} onClick={()=>remote(true)}>Send test {email?'email':'SMS'}</button>
+  </>}
+  <p role="status">{message}</p>
  </article>
 }
 
@@ -62,12 +76,12 @@ export function DeliverySettings({api}:{api:Api}){
  const [items,setItems]=useState<Config[]>(),[error,setError]=useState('');
  useEffect(()=>{api('/admin/delivery-settings').then(setItems).catch(e=>setError(e.message))},[api]);
  return <>
-  <p>Use fictional credentials only. Test messages stay in the local inbox. These settings cannot connect to external providers.</p>
+  <p>Local by default. Provider checks and real test messages require super admin access and server allowlist mode. Local previews never leave the application.</p>
   {error&&<p role="alert">{error}</p>}
   {items&&defaults.map(d=><Channel key={d.channel} config={items.find(i=>i.channel===d.channel)??d} api={api}/>)}
   <details><summary>Example messages</summary>
    <p>Voucher ready · Check Integrations for the email sender. The Test Inbox version includes the coupon code and sign-in link.</p>
-   <Templates api={api}/>
+   <p>SMS verification codes always use the required Hosting.com OTP format.</p><Templates api={api}/>
   </details>
  </>
 }
@@ -76,7 +90,7 @@ type Template={name:string,label:string,channel:string,body:string,original:stri
 function Templates({api}:{api:Api}){
  const [items,setItems]=useState<Template[]>([]),[error,setError]=useState('');
  const [index,setIndex]=useState(0);
- useEffect(()=>{api('/admin/templates').then(setItems).catch(e=>setError(e.message))},[api]);
+ useEffect(()=>{api('/admin/templates').then(items=>setItems(items.filter((item:{name:string})=>!['sms_login','verify_phone','verify_shop_phone'].includes(item.name)))).catch(e=>setError(e.message))},[api]);
  if(error)return <p role="alert">{error}</p>;
  if(!items.length)return <p>Loading templates…</p>;
  return <>

@@ -1,3 +1,6 @@
+import {enabled,allowed,provider} from './transports.js';
+import {enqueue} from './deliveries.js';
+import {randomUUID} from 'node:crypto';
 import {checkSettings,settings} from './provider-check.js';
 import {z} from 'zod';
 import {Router} from 'express';
@@ -24,12 +27,22 @@ export function settingsRouter(pool:Pool){
   const items=await rows(pool,'SELECT channel,revision,configuration,encrypted_secret IS NOT NULL AS configured FROM delivery_settings');
   res.json(items.map(({channel,revision,configuration,configured})=>({channel,revision,...configuration,configured:!!configured})));
  });
- router.post(['/delivery-settings','/delivery-settings/check','/delivery-settings/sample'],async(_req,res,next)=>{
+ router.post(['/delivery-settings','/delivery-settings/provider','/delivery-settings/check','/delivery-settings/sample'],async(_req,res,next)=>{
   const actor=res.locals.user;
+  if(!actor.superUser&&(enabled('email')||enabled('sms')||(await rows(pool,'SELECT 1 FROM staff_credentials LIMIT 1')).length))throw new HttpError(403,'owner_only','Super admin required for provider changes.');
   const age=Date.now()-new Date(actor.authenticated_at).getTime();
   if(!Number.isFinite(age)||age>900000)throw new HttpError(403,'reauthenticate','Sign in again to manage credentials.');
   await limit(pool,'delivery-settings:'+actor.id,20,3600);
   next();
+ });
+ router.post('/delivery-settings/provider',async(req,res)=>{
+  const {channel,to}=z.object({channel:z.enum(['email','sms']),to:z.string().trim().min(1).max(254).optional()}).strict().parse(req.body);
+  if(!res.locals.user.superUser||!enabled(channel))throw new HttpError(403,'disabled','Requires super admin and allowlist mode.');
+  if(to&&!allowed(channel,to))throw new HttpError(422,'recipient','Use a recipient on the server allowlist.');
+  await audit(pool,res.locals.user.id,to?'provider.sample':'provider.check',channel);
+  if(!to)return res.json({message:await provider(pool,channel)});
+  await enqueue(pool,'provider-test:'+randomUUID(),channel,{to,template:'delivery_test',message:'Hosting.com campaign delivery test.'});
+  res.json({message:'Queued for '+to+'. Check Deliveries for the result.'});
  });
  router.post('/delivery-settings/sample',async(req,res)=>{
   const {sampleId,...input}=z.object({sampleId:z.uuid()}).passthrough().parse(req.body);

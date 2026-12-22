@@ -1,3 +1,6 @@
+import {subject} from './transports.js';
+import {runTestWorker} from './deliveries.js';
+import {limit} from './security.js';
 import {Router} from 'express';
 import type {Pool} from 'mysql2/promise';
 import {z} from 'zod';
@@ -9,13 +12,17 @@ export function deliveryAdminRouter(pool:Pool){
  router.get('/deliveries',async(req,res)=>{
   const state=z.enum(['failed','pending','leased','delivered','all']).default('all').parse(req.query.state);
   const page=z.coerce.number().int().min(1).max(1000000).default(1).parse(req.query.page);
-  const jobs=await rows(pool,`SELECT d.id,d.kind,d.state,d.attempts,d.last_error,d.next_run,d.lease_until,
+  const jobs=await rows(pool,`SELECT d.payload,d.id,d.kind,d.state,d.attempts,d.last_error,d.next_run,d.lease_until,
    d.created_at,r.reference,r.refund_sync FROM delivery_outbox d
    LEFT JOIN redemptions r ON d.delivery_key=CONCAT('redemption:',r.id)
    WHERE (?='all' OR d.state=?)
    ORDER BY FIELD(d.state,'failed','leased','pending','delivered'),d.created_at DESC,d.id
    LIMIT 21 OFFSET ${(page-1)*20}`,[state,state]);
-  res.json({jobs:jobs.slice(0,20),more:jobs.length>20});
+  res.json({jobs:jobs.slice(0,20).map(({payload,...job})=>({...job,recipient:payload.to,subject:job.kind==='upmind'?'Callback':subject(payload),transport:payload.transport||'Local'})),more:jobs.length>20});
+ });
+ router.post('/deliveries/process',async(_req,res)=>{
+  await limit(pool,'manual-worker:'+res.locals.user.id,12,60);
+  res.json({processed:await runTestWorker(pool)});
  });
  router.get('/deliveries/:id/attempts',async(req,res)=>{
   const id=z.uuid().parse(req.params.id);
@@ -26,9 +33,9 @@ export function deliveryAdminRouter(pool:Pool){
   const id=z.uuid().parse(req.params.id);
   const {reason}=z.object({reason:z.string().trim().min(3).max(255)}).strict().parse(req.body);
   await transaction(pool,async db=>{
-   const [job]=await rows(db,"SELECT state,kind,attempts FROM delivery_outbox WHERE id=? FOR UPDATE",[id]);
-   if(!job||job.state!=='failed'||job.kind!=='upmind')
-    throw new HttpError(409,'invalid_state','Only failed Upmind callbacks can be queued again.');
+   const [job]=await rows(db,"SELECT state,kind,attempts,delivery_key FROM delivery_outbox WHERE id=? FOR UPDATE",[id]);
+   if(!job||job.state!=='failed'||/^(otp|bind|outlet-phone|invitation|invite-resend):/.test(job.delivery_key))
+    throw new HttpError(409,'invalid_state','Retry failed messages only. Request fresh codes or resend from Team access.');
    await db.execute("UPDATE delivery_outbox SET state='pending',attempts=0,last_error=NULL,next_run=UTC_TIMESTAMP(3) WHERE id=?",[id]);
    await audit(db,res.locals.user.id,'delivery.resend',id,{reason,previousAttempts:job.attempts});
   });

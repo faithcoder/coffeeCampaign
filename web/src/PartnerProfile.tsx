@@ -43,7 +43,7 @@ export function PartnerProfile({id,api,changed,removed,payout}:{payout:()=>void;
    <p>{[entry.admin_name,entry.admin_email,entry.admin_phone].filter(Boolean).join(' · ')||'No contact added'}</p>
    {entry.admin_email&&assigned.length>0&&<button className="quiet" disabled={busy} onClick={()=>run(async()=>{
     await api('/admin/partner-invitations',{name:entry.admin_name||entry.admin_email,email:entry.admin_email,outletIds:assigned,managesBusiness:!branch});
-    select(undefined);notice('Invitation queued. Track it under Team access.');
+    close();notice('Invitation queued for '+entry.admin_email+'. Expires in 48 hours. Track it under Team access.');window.scrollTo(0,0);
    })}>{branch?'Invite branch administrator':'Invite partner administrator'}</button>}</div>
  }
  const active=partner.branches.filter(b=>b.active).length;

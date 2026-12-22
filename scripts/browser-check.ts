@@ -88,7 +88,7 @@ try{
  await db.execute("INSERT INTO users (id,email,name,role) VALUES (?,?,?,'admin')",[adminId,adminEmail,'Admin Demo']);
  await db.execute('INSERT INTO admin_mfa (user_id,secret_encrypted) VALUES (?,?)',[adminId,encrypt(mfaSecret)]);
  async function login(address:string,mfa?:string){
-  if(mfa)await page.goto(base+"/staff");
+  if(mfa){await page.goto(base+"/staff");await page.getByText("Use a verification code").click()}else await page.goto(base+"/partner");
   await page.getByLabel('Email address',{exact:true}).fill(address);await page.getByRole('button',{name:'Send verification code'}).click();await page.getByLabel('Verification code',{exact:true}).waitFor();await runTestWorker(db);
   const [item]=await rows(db,"SELECT payload FROM message_inbox WHERE JSON_UNQUOTE(JSON_EXTRACT(payload,'$.to'))=? AND JSON_UNQUOTE(JSON_EXTRACT(payload,'$.template'))='login_otp' ORDER BY created_at DESC LIMIT 1",[address]);
   await page.getByLabel('Verification code',{exact:true}).fill(item.payload.code);

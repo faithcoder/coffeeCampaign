@@ -1,16 +1,22 @@
+import {allowed,provider} from './transports.js';
+import {HttpError} from './sql.js';
 import {randomUUID} from 'node:crypto';
 import type {Pool} from 'mysql2/promise';
 import {transaction,rows,type Database} from './sql.js';
 import {readConfig} from './config.js';
 import {callbackRequest,receiveCallback} from './callback.js';
-export async function enqueue(db:Database,key:string,kind:'email'|'sms'|'upmind',payload:unknown){await db.execute('INSERT IGNORE INTO delivery_outbox (id,delivery_key,kind,payload,next_run,queued_at) VALUES (?,?,?,?,UTC_TIMESTAMP(3),UTC_TIMESTAMP(3))',[randomUUID(),key,kind,JSON.stringify(payload)])}
+export async function enqueue(db:Database,key:string,kind:'email'|'sms'|'upmind',payload:any){
+ if(kind!=='upmind'&&payload.to&&!key.startsWith('preview:')&&allowed(kind,payload.to)){
+  payload={...payload,transport:kind==='email'?'SMTP':'BulkSMSBD'};
+ }
+ await db.execute('INSERT IGNORE INTO delivery_outbox (id,delivery_key,kind,payload,next_run,queued_at) VALUES (?,?,?,?,UTC_TIMESTAMP(3),UTC_TIMESTAMP(3))',[randomUUID(),key,kind,JSON.stringify(payload)])}
 export const retryDelays=[60,300,1800,7200,21600,43200,86400];
-async function finish(db:Database,job:Record<string,any>,now:Date,status:number|null){
+async function finish(db:Database,job:Record<string,any>,now:Date,status:number|null,reason?:string,stop=false){
  const ok=status!==null&&status>=200&&status<300;
  const delay=retryDelays[job.attempts-1];
- const state=ok?'delivered':delay?'pending':'failed';
+ const state=ok?'delivered':delay&&!stop?'pending':'failed';
  const retry=state==='pending'?new Date(now.getTime()+delay*1000):null;
- const error=ok?null:status===null?'Worker lease expired':`Simulated receiver HTTP ${status}`;
+ const error=ok?null:reason?reason:status===null?'Worker lease expired':`Simulated receiver HTTP ${status}`;
  await db.execute('UPDATE delivery_attempts SET finished_at=?,outcome=?,http_status=?,retry_at=? WHERE token=?',
   [now,status===null?'expired':state==='pending'?'retry':state,status,retry,job.lease_token]);
  await db.execute('UPDATE delivery_outbox SET state=?,next_run=?,last_error=?,lease_token=NULL,lease_until=NULL WHERE id=?',
@@ -62,7 +68,17 @@ export async function runTestWorker(pool:Pool,clock?:Date){
   await transaction(pool,async db=>{
    const now=clock??new Date();
    const [job]=await rows(db,"SELECT * FROM delivery_outbox WHERE id=? AND state='leased' AND lease_token=? AND lease_until>? FOR UPDATE",[claim.id,claim.token,now]);
-   if(job)await finish(db,job,now,await receiveLocally(db,job));
+   if(!job)return;
+   if(job.kind==='upmind'||!job.payload.transport)return finish(db,job,now,await receiveLocally(db,job));
+   const [prefix,id]=job.delivery_key.split(':');
+   const table=prefix==='otp'?'otp_challenges':prefix==='bind'?'phone_challenges':prefix==='outlet-phone'?'outlet_phone_challenges':null;
+   if(table&&!(await rows(db,'SELECT id FROM '+table+' WHERE id=? AND consumed_at IS NULL AND expires_at>UTC_TIMESTAMP(3)',[id])).length)
+    return finish(db,job,now,410,'Code expired or already used. Request another code.',true);
+   if(job.payload.template==='partner_invitation'&&!(await rows(db,"SELECT id FROM partner_invitations WHERE id=? AND state='pending' AND expires_at>UTC_TIMESTAMP(3)",[id])).length)
+    return finish(db,job,now,410,'Invitation no longer active.',true);
+   try{await provider(db,job.kind,job.payload)}
+   catch(e){return finish(db,job,now,503,e instanceof HttpError?e.message:'Provider unavailable',!!table&&job.attempts>=2)}
+   await finish(db,job,now,202);
   });
  }
  return processed;

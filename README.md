@@ -2,13 +2,52 @@
 
 [Deploy the Test site on Enhance at campaign.eyhost.top](docs/enhance.md)
 
-A local Test implementation built with React, TypeScript, Express and MariaDB or MySQL. No Docker, hosted database, external messaging, billing mutations or automatic payouts. Live mode deliberately refuses startup while release gates remain open.
+A local Test implementation built with React, TypeScript, Express and MariaDB or MySQL. No Docker, hosted database, unrestricted messaging, billing mutations or automatic payouts. Live mode deliberately refuses startup while release gates remain open.
+
+## Enhance deployment and staff access
+
+Set the GitHub build script to `npm ci --include=dev && npm run build`, the worker command to `npm start` and the HTTP proxy port to the same value as PORT. Use Node 22.12+ within version 22. The startup check can rebuild missing output if development dependencies are installed. Back up MariaDB and private storage before updating. Keep secrets outside the deployment directory.
+
+After deploying this revision, use a private interactive SSH terminal as the website user. Verify the private environment file points to the same Test database, keys, delivery modes and storage as the worker.
+
+```sh
+cd ~/deploys/current
+export DOTENV_CONFIG_PATH="$HOME/.campaign-test.env"
+npm run migrate && node --import tsx scripts/setup-owner.ts
+```
+
+Run owner setup once. It generates a reusable password for abdullah.alarif@hosting.com and prints it once. Save it privately. If this address already exists, setup stops without replacing the account. Do not run seed on the deployed database.
+
+- Open /superass and submit the owner email and password. Each login also needs a five-minute, single-use code. In local mode use the same SSH session and run `npm run inbox -- abdullah.alarif@hosting.com` after requesting it.
+- Use Settings → Add Users within 15 minutes of sign-in to create administrators with individual passwords of 12–128 characters. They sign in at /staff. Existing OTP staff accounts can select Use a verification code. The seeded demo exception does not affect owner authentication.
+- Customers use / and partners use /partner. Partners → Team access shows invitation status and expiry. Copy or resend a pending link within 48 hours. The recipient must verify the invited email.
+- Verify /api/ready after migration. Leave LOCAL_DEMO_ADMIN=false on Enhance.
+
+### Optional external tests
+
+Both channels default to local. Save provider settings as the owner before enabling external tests. Keep the owner email local until SMTP works. Use a dedicated approved test recipient first. Use the same environment in SSH and Enhance. Restart after changes.
+
+```dotenv
+APP_MODE=test
+EMAIL_DELIVERY_MODE=allowlist
+TEST_SMTP_HOST=mail.campaign.eyhost.top
+TEST_EMAIL_ALLOWLIST=
+SMS_DELIVERY_MODE=allowlist
+TEST_SMS_ALLOWLIST=
+```
+
+Enter comma-separated approved addresses or Bangladesh mobile numbers in the corresponding lists. Empty lists send nothing. All message types for these destinations, including OTPs, reminders and invitations, can go outside the application. Use only controlled test data. Set a channel back to local to disable it. Live mode remains locked.
+
+Use the full mailbox as SMTP username, a separate sender name, and port 587 STARTTLS or 465 TLS. Test SMTP connection verifies authentication. Send test email queues a real message to an approved destination. For BulkSMSBD use sender Hosting.com, endpoint https://bulksmsbd.net/api/smsapi and a freshly rotated API key. Check SMS balance uses HTTPS POST. No HTTP fallback. Local sample buttons always use fictional recipients.
+
+The server polls every five seconds and checks reminders once per minute. Deliveries → Process pending deliveries runs a bounded pass on due jobs. Provider acceptance does not prove inbox receipt. Inspect errors before retrying. A network interruption can cause duplicate submissions. Old local jobs stay local. Request a fresh OTP or resend invitations through Team access. The inbox command also processes due jobs, so keep its configuration consistent with the worker.
+
 
 ## Current local preview
 
 Open http://127.0.0.1:3001. The server is bound to loopback only.
 
-**Local demo admin** — Open [/staff](http://127.0.0.1:3001/staff) on this development machine, then choose **Sign in as demo admin** or enter `admin@example.test` and submit. No OTP or authenticator is needed for this shortcut. Anyone with access to this local preview can act as the Test administrator. The opt-in flag `LOCAL_DEMO_ADMIN=true` is in the ignored local .env. Keep it off on shared, staged and deployed systems. Set it to false and restart to disable the shortcut and block its sessions. Normal admin login requires MFA as described below.
+**Local demo admin** — Open [/staff](http://127.0.0.1:3001/staff) on this development machine, then choose **Use a verification code** and **Sign in as demo admin** or enter `admin@example.test` and submit. No OTP or authenticator is needed for this shortcut. Anyone with access to this local preview can act as the Test administrator. The opt-in flag `LOCAL_DEMO_ADMIN=true` is in the ignored local .env. Keep it off on shared, staged and deployed systems. Set it to false and restart to disable the shortcut and block its sessions. Normal admin login requires MFA as described below.
 
 - Customer: `ayesha@example.test` (two fictional vouchers)
 - Partner: `partner@example.test` (Garden Coffee branches)
@@ -48,7 +87,7 @@ npm test
 npm run test:db
 npx playwright install chromium
 npm run test:browser   # run build first, starts a temporary loopback server
-npm run worker        # one bounded local-only queue pass
+npm run worker        # one bounded queue pass
 ```
 
 Database/browser tests create uniquely named fictional records in the dedicated Test database; do not point them at customer data. Screenshots are in `docs/screenshots`. The browser test uses a generated fictional account and does not consume the two customer demo vouchers.
@@ -115,7 +154,7 @@ After admin MFA setup, request a code at the sign-in screen and run `npm run inb
 
 In Test, redeem a voucher and use the local receipt reminder link to reopen that visit after login. In Administration → Receipts, review the evidence. In Payouts, reserve one partner's approved rows, approve the batch and record a fictional transfer with its Bangladesh date and a JPEG, PNG or WebP proof image. Only administrators can view transfer proof. See Redemptions for paid corrections. Partner users can filter their statement and export CSV.
 
-Settings stores Test configuration only. Use fictional provider details. Leaving a saved password or key blank preserves it. The local worker never contacts the configured providers.
+Settings stores Test configuration only. Use fictional provider details. Leaving a saved password or key blank preserves it. Local mode keeps messages in the application.
 
 ## Phase 10 Test tools
 
@@ -128,7 +167,7 @@ See [operations](docs/operations.md) for recovery and rollback details.
 
 For routine regression checks, run `npm run build` followed by `npm run test:isolated`. This keeps new test accounts, OTPs, screenshots and simulated failures out of the preview. See [local rollback and recovery](docs/operations.md#rehearse-compatible-application-rollback) for prerequisites and release archive commands.
 
-In Admin → Settings, save fictional SMTP or SMS credentials and use the local check to verify decryption and sample rendering. The [protocol checks](docs/operations.md#local-email-and-sms-checks) require development dependencies and OpenSSL with `req -addext` support. The app keeps external delivery off.
+In Admin → Settings, save fictional SMTP or SMS credentials and use the local check to verify decryption and sample rendering. The [protocol checks](docs/operations.md#local-email-and-sms-checks) require development dependencies and OpenSSL with `req -addext` support. External delivery is off by default.
 
 See the [acceptance review](docs/requirements-review.md) for the current Test scope and release dependencies. For existing installations, follow [migrations 042–048](docs/operations.md#migrations-042048-and-test-recovery) before starting the new build.
 
@@ -136,7 +175,7 @@ See the [acceptance review](docs/requirements-review.md) for the current Test sc
 
 MFA is required by default. For a restricted Test site with fictional data, set APP_MODE=test and TEST_ADMIN_MFA_REQUIRED=false in both the HTTP worker and private SSH environment. Keep LOCAL_DEMO_ADMIN=false. Restart the worker after deployment. Only admin@example.test can use this option. Enrolled authenticators are preserved. Anyone with access to the private inbox can sign in as this Test administrator, so keep inbox output private.
 
-At /staff request an email code, then run in the website SSH session:
+At /staff select Use a verification code and request an email code, then run in the website SSH session:
 
 ```sh
 cd ~/deploys/current
@@ -144,4 +183,4 @@ export DOTENV_CONFIG_PATH="$HOME/.campaign-test.env"
 npm run inbox -- admin@example.test
 ```
 
-Enter the single-use code within five minutes. Admin Settings → SMTP email stores Test settings only. No external mail is sent. To restore MFA, remove the flag or set it to true in both places and restart. OTP-only sessions are refused while MFA is required. Enroll the authenticator before the next standard login.
+Enter the single-use code within five minutes. Admin Settings → SMTP email stores Test settings only. Demo addresses ending in .test stay local. To restore MFA, remove the flag or set it to true in both places and restart. OTP-only sessions are refused while MFA is required. Enroll the authenticator before the next standard login.

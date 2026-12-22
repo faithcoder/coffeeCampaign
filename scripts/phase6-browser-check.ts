@@ -7,7 +7,7 @@ import {openDatabase} from '../server/db.js';import {createApp} from '../server/
 const db=openDatabase();process.env.TRUSTED_PROXY_CIDRS='127.0.0.0/8';const server=createApp(db).listen(0,'127.0.0.1');await new Promise<void>(r=>server.once('listening',r));const base=`http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 const browser=await chromium.launch({headless:true});const context=await browser.newContext({viewport:{width:390,height:844},geolocation:{latitude:23.75,longitude:90.38},permissions:['geolocation'],extraHTTPHeaders:{'X-Forwarded-For':`198.19.${randomInt(1,255)}.${randomInt(1,255)}`}});const page=await context.newPage();page.setDefaultTimeout(15000);const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));await mkdir('docs/screenshots',{recursive:true});
 async function message(to:string,template:string){await runTestWorker(db);const [result]=await rows(db,"SELECT payload FROM message_inbox WHERE JSON_UNQUOTE(JSON_EXTRACT(payload,'$.to'))=? AND JSON_UNQUOTE(JSON_EXTRACT(payload,'$.template'))=? ORDER BY created_at DESC LIMIT 1",[to,template]);if(!result)throw new Error('Expected Test message');return result.payload}
-async function login(email:string,secret?:string){if(secret)await page.goto(base+"/staff");await page.getByLabel('Email address',{exact:true}).fill(email);await page.getByRole('button',{name:'Send verification code',exact:true}).click();await page.getByLabel('Verification code',{exact:true}).waitFor();await page.getByLabel('Verification code',{exact:true}).fill((await message(email,'login_otp')).code);if(secret)await page.getByLabel('Authenticator code (administrators only)').fill(totp(secret,Math.floor(Date.now()/30000)));await page.getByRole('button',{name:'Verify & continue'}).click()}
+async function login(email:string,secret?:string){if(secret){await page.goto(base+"/staff");await page.getByText("Use a verification code").click()}else if(new URL(page.url()).pathname==="/staff")await page.goto(base+"/partner");await page.getByLabel('Email address',{exact:true}).fill(email);await page.getByRole('button',{name:'Send verification code',exact:true}).click();await page.getByLabel('Verification code',{exact:true}).waitFor();await page.getByLabel('Verification code',{exact:true}).fill((await message(email,'login_otp')).code);if(secret)await page.getByLabel('Authenticator code (administrators only)').fill(totp(secret,Math.floor(Date.now()/30000)));await page.getByRole('button',{name:'Verify & continue'}).click()}
 async function openAdmin(section:string){
  await page.getByRole('heading',{name:/Dashboard|Payouts|Receipts|Settings|Partners|Campaigns/}).first().waitFor();
  const toggle=page.getByRole('button',{name:'Open menu'});
@@ -86,7 +86,7 @@ try{
  const cashierId=randomUUID(),cashierEmail=cashierId+'@example.test';
  await db.execute("INSERT INTO users (id,email,name,role) VALUES (?,?,?,'partner')",[cashierId,cashierEmail,'Counter cashier']);
  await db.execute('INSERT INTO memberships(user_id,outlet_id) VALUES (?,?)',[cashierId,outlet.id]);
- await cashier.goto(base+'/staff');
+ await cashier.goto(base+'/partner');
  await cashier.getByLabel('Email address',{exact:true}).fill(cashierEmail);
  await cashier.getByRole('button',{name:'Send verification code'}).click();
  await cashier.getByLabel('Verification code',{exact:true}).waitFor();

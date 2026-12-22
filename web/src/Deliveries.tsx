@@ -3,7 +3,7 @@ import {Status} from './AdminShared';
 import {useEffect,useState} from 'react';
 
 type Api=(path:string,body?:unknown)=>Promise<any>;
-type Job={id:string,kind:string,state:string,attempts:number,next_run:string,lease_until:string,
+type Job={recipient?:string,subject:string,transport:string,id:string,kind:string,state:string,attempts:number,next_run:string,lease_until:string,
  created_at:string,last_error:string|null,reference:string|null,refund_sync:string|null};
 type Attempt={attempt_no:number,started_at:string,outcome:string,http_status:number|null,retry_at:string|null};
 const date=(value:string)=>new Date(value).toLocaleString();
@@ -20,7 +20,8 @@ function Delivery({job,api,refresh}:{job:Job,api:Api,refresh:()=>void}){
   }catch(e){setError((e as Error).message)}finally{setBusy(false)}
  }
  return <article className="history wrap">
-  <strong>{job.kind==='upmind'?'Upmind':job.kind.toUpperCase()} · {job.state}</strong>
+  <strong>{job.kind==='upmind'?'Upmind':job.kind.toUpperCase()} · {job.state==='delivered'&&job.transport!=='Local'?'Provider accepted':job.state}</strong>
+  <p>{job.transport} · {job.recipient} · {job.subject}</p>
   <p>{job.reference??job.id}</p>
   <p>{date(job.created_at)} · {job.attempts} of 8 attempts</p>
   {job.state==='pending'&&<p>Next run {date(job.next_run)}</p>}
@@ -30,9 +31,9 @@ function Delivery({job,api,refresh}:{job:Job,api:Api,refresh:()=>void}){
   <button className="quiet" disabled={busy} aria-expanded={!!history} onClick={()=>request()}>{history?'Hide attempts':'View attempts'}</button>
   {history&&(history.length?<ol>{history.map((a,i)=><li key={i}>{date(a.started_at)} · Attempt {a.attempt_no} · {a.outcome}
    {a.http_status&&' HTTP '+a.http_status}{a.retry_at&&' · Retry '+date(a.retry_at)}</li>)}</ol>:<p>No recorded attempts.</p>)}
-  {job.kind==='upmind'&&job.state==='failed'&&<>
+  {job.state==='failed'&&!/login otp|verify phone|verify shop phone|partner invitation/i.test(job.subject)&&<>
    <label>Resend reason<input maxLength={255} value={reason} onChange={e=>setReason(e.target.value)}/></label>
-   <button disabled={busy||reason.trim().length<3} onClick={()=>request(true)}>Queue same callback</button>
+   <button disabled={busy||reason.trim().length<3} onClick={()=>request(true)}>Retry delivery</button>
   </>}
   {error&&<p role="alert">{error}</p>}
  </article>
@@ -52,15 +53,16 @@ export function Deliveries({api}:{api:Api}){
  },[api,state,page,revision]);
  function refresh(message=''){setMessage(message);setRevision(n=>n+1)}
  return <>
-  <p>Test deliveries stay local. Callback delivery alone cannot confirm a refund restriction.</p>
+  <p>External submission confirms provider acceptance only. Callback delivery alone cannot confirm a refund restriction.</p>
   <label>Delivery status<select value={state} onChange={e=>{setPage(1);setState(e.target.value);setMessage('')}}>
    {['all','failed','pending','leased','delivered'].map(value=><option key={value}>{value}</option>)}
   </select></label>
+  <button onClick={async()=>{setMessage('Processing…');try{const result=await api('/admin/deliveries/process',{});refresh('Processed '+result.processed+' due deliveries.')}catch(e){setMessage((e as Error).message)}}}>Process pending deliveries</button>
   <button className="quiet" onClick={()=>refresh()}>Refresh deliveries</button>
   <p role="status">{message||(!data?'Loading…':!data.jobs.length?'No matching deliveries.':'')}</p>
-  <AdminTable title="Deliveries" rows={data?.jobs??[]} loading={!data} columns={['Channel','Created','Attempts','Status'].map(label=>({label}))}
-   cells={job=>[job.kind==='upmind'?'Upmind':job.kind.toUpperCase(),date(job.created_at),job.attempts+' of 8',<Status value={job.state}/>]} select={setOpen}/>
-  {open&&<Modal title="Delivery details" close={()=>setOpen(null)}><Delivery job={open} api={api} refresh={()=>{setOpen(null);refresh('Callback queued for local delivery.')}}/></Modal>}
+  <AdminTable title="Deliveries" rows={data?.jobs??[]} loading={!data} columns={['Channel','Recipient','Subject','Created','Attempts','Status'].map(label=>({label}))}
+   cells={job=>[job.kind==='upmind'?'Upmind':job.kind.toUpperCase()+' · '+job.transport,job.recipient??'—',job.subject,date(job.created_at),job.attempts+' of 8',<Status value={job.state==='delivered'&&job.transport!=='Local'?'provider_accepted':job.state}/>]} select={setOpen}/>
+  {open&&<Modal title="Delivery details" close={()=>setOpen(null)}><Delivery job={open} api={api} refresh={()=>{setOpen(null);refresh('Delivery queued.')}}/></Modal>}
   <button disabled={page===1} onClick={()=>setPage(page-1)}>Previous</button>
   <span> Page {page} </span>
   <button disabled={!data?.more} onClick={()=>setPage(page+1)}>Next</button>

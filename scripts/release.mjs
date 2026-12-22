@@ -4,7 +4,7 @@ import {cp,lstat,mkdir,mkdtemp,readFile,readdir,rename,rm} from 'node:fs/promise
 import path from 'node:path';
 
 const releases=path.resolve('private/releases');
-const entries=['package.json','package-lock.json','migrations','dist/server','dist/web'];
+const entries=['package.json','package-lock.json','migrations','scripts/ensure-build.mjs','dist/server','dist/web'];
 
 async function digest(root,paths){
  const hash=createHash('sha256');

@@ -13,7 +13,7 @@ try{
  page.on('request',req=>{if(req.url().endsWith('/auth/request'))challenges++});
  await page.goto(base+'/dashboard');
  for(const typed of [false,true]){
-  await page.goto(base+"/staff");
+  await page.goto(base+"/staff");await page.getByText("Use a verification code").click();
   if(typed)await page.getByLabel('Email address',{exact:true}).fill('admin@example.test');
   await page.getByRole('button',{name:'Sign in as demo admin'}).click();
   await expect(page.getByRole('heading',{name:'Dashboard',exact:true})).toBeVisible();
@@ -100,11 +100,11 @@ try{
   await page.reload();
   await expect(page.getByRole('heading',{name:'Dashboard',exact:true})).toBeVisible();
   await page.getByRole('button',{name:'Sign out'}).click();
-  await expect(page.getByRole('heading',{name:'Staff sign-in'})).toBeVisible();
+  await expect(page.getByRole('heading',{name:'Administrator sign-in'})).toBeVisible();
  }
  expect(challenges).toBe(0);
  process.env.LOCAL_DEMO_ADMIN='false';
- await page.reload();
+ await page.reload();await page.getByText('Use a verification code').click();
  await page.getByLabel('Email address',{exact:true}).fill('admin@example.test');
  await expect(page.getByRole('button',{name:'Send verification code'})).toBeVisible();
  await expect(page.getByRole('button',{name:'Sign in as demo admin'})).toHaveCount(0);
