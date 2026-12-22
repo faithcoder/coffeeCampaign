@@ -36,6 +36,8 @@ SMS_DELIVERY_MODE=allowlist
 TEST_SMS_ALLOWLIST=
 ```
 
+For broad external testing, set TEST_EMAIL_ALLOWLIST=* and TEST_SMS_ALLOWLIST=8801* as standalone values. Keep both delivery modes set to allowlist. This enables real messages for every valid email except .test and Bangladesh mobile numbers starting 013 through 019. Email addresses do not indicate the recipient’s country. SMS charges can apply. This includes automatic messages. Restrict access to the test deployment and use controlled data. Restore individual lists and restart after testing.
+
 Enter comma-separated approved addresses or Bangladesh mobile numbers in the corresponding lists. Empty lists send nothing. All message types for these destinations, including OTPs, reminders and invitations, can go outside the application. Use only controlled test data. Set a channel back to local to disable it. Live mode remains locked.
 
 Use the full mailbox as SMTP username, a separate sender name, and port 587 STARTTLS or 465 TLS. Test SMTP connection verifies authentication. Send test email queues a real message to an approved destination. For BulkSMSBD use sender Hosting.com, endpoint https://bulksmsbd.net/api/smsapi and a freshly rotated API key. Check SMS balance uses HTTPS POST. No HTTP fallback. Local sample buttons always use fictional recipients.

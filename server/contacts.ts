@@ -9,8 +9,8 @@ import {audit,limit,otpHash} from './security.js';
 
 export function normalizePhone(input:string):string {
  const phone=input.replace(/[ -]/g,'');
- if(/^01\d{9}$/.test(phone))return '+88'+phone;
- if(/^\+8801\d{9}$/.test(phone))return phone;
+ if(/^01[3-9]\d{8}$/.test(phone))return '+88'+phone;
+ if(/^\+?8801[3-9]\d{8}$/.test(phone))return '+'+phone.replace(/^\+/,'');
  throw new HttpError(422,'invalid_phone','Enter a Bangladesh mobile number, such as 01700000000.');
 }
 export const otpMatches=(id:string,code:string,digest:string)=>/^[a-f0-9]{64}$/.test(digest)&&timingSafeEqual(Buffer.from(otpHash(id,code),'hex'),Buffer.from(digest,'hex'));

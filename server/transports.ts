@@ -8,15 +8,20 @@ type Channel='email'|'sms';
 export function normalize(channel:Channel,raw:string){
  const value=raw.trim().toLowerCase();
  if(channel==='email')return z.email().safeParse(value).success&&!value.endsWith('.test')?value:'';
- const number=value.replace(/^\+/,'').replace(/^01/,'8801');
+ const number=value.replace(/[ -]/g,'').replace(/^\+880/,'880').replace(/^01/,'8801');
  return /^8801[3-9]\d{8}$/.test(number)?number:'';
 }
 export function enabled(channel:Channel){
  return process.env.APP_MODE==='test'&&process.env[channel.toUpperCase()+'_DELIVERY_MODE']==='allowlist';
 }
+export function broadDelivery(channel:Channel){
+ const list=process.env['TEST_'+channel.toUpperCase()+'_ALLOWLIST']?.trim();
+ return enabled(channel)&&list===(channel==='email'?'*':'8801*');
+}
 export function allowed(channel:Channel,to:string){
  const dest=normalize(channel,to);
- return !!dest&&enabled(channel)&&!!process.env['TEST_'+channel.toUpperCase()+'_ALLOWLIST']?.split(',').some(x=>normalize(channel,x)===dest);
+ if(!dest||!enabled(channel))return false;
+ return broadDelivery(channel)||!!process.env['TEST_'+channel.toUpperCase()+'_ALLOWLIST']?.split(',').some(x=>normalize(channel,x)===dest);
 }
 function fail(message:string):never{throw new HttpError(422,'provider_error',message)}
 const errors:Record<number,string>={

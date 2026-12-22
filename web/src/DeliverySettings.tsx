@@ -6,7 +6,7 @@ const defaults:Config[]=[
  {channel:'sms',revision:0,configured:false,sender:'Hosting.com',provider:'BulkSMSBD',endpoint:'https://bulksmsbd.net/api/smsapi'}
 ];
 
-type Access={manage:boolean;superUser:boolean;email:boolean;sms:boolean;keyReady:boolean};
+type Access={broad?:Record<'email'|'sms',boolean>;manage:boolean;superUser:boolean;email:boolean;sms:boolean;keyReady:boolean};
 function Channel({config,api,access}:{config:Config;api:Api;access:Access}){
  const [saved,setSaved]=useState(config),[busy,setBusy]=useState(false),[message,setMessage]=useState('');
  const email=saved.channel==='email';
@@ -35,7 +35,7 @@ function Channel({config,api,access}:{config:Config;api:Api;access:Access}){
  }
  return <article className="history">
   <h3>{email?'SMTP email':'SMS gateway'}</h3>
-  <p>{access[saved.channel]?'Allowlisted recipients only':'Local inbox only'}</p>
+  {access.broad?.[saved.channel]?<p role="alert"><strong>{email?'Real email delivery to all valid addresses except .test':'Real SMS delivery to all Bangladesh mobile numbers (013–019). Charges may apply.'}</strong></p>:<p>{access[saved.channel]?'Allowlisted recipients only':'Local inbox only'}</p>}
   <form inert={busy||!access.manage} onChange={()=>{setDirty(true);setMessage('')}} autoComplete="off" onSubmit={async e=>{
    e.preventDefault();
    const form=e.currentTarget,fields=new FormData(form);

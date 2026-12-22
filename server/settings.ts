@@ -1,5 +1,5 @@
 import {owner} from './staff.js';
-import {enabled,allowed,provider} from './transports.js';
+import {enabled,allowed,provider,broadDelivery} from './transports.js';
 import {enqueue} from './deliveries.js';
 import {randomUUID} from 'node:crypto';
 import {checkSettings,settings} from './provider-check.js';
@@ -37,7 +37,7 @@ export function settingsRouter(pool:Pool){
  }
  router.get('/delivery-settings/access',async(_req,res)=>{
   const superUser=!!res.locals.user.superUser;
-  res.json({superUser,manage:await canManage(superUser),email:enabled('email'),sms:enabled('sms'),
+  res.json({broad:{email:broadDelivery('email'),sms:broadDelivery('sms')},superUser,manage:await canManage(superUser),email:enabled('email'),sms:enabled('sms'),
    keyReady:/^[a-f0-9]{64}$/.test(process.env.TEST_ENCRYPTION_KEY??'')});
  });
  router.get('/delivery-settings',async(_req,res)=>{

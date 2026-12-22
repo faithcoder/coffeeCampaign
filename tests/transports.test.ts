@@ -50,3 +50,29 @@ test('SMTP requires the pinned host and approved single mailbox',async t=>{
  configuration.host='unexpected.example.org';
  await assert.rejects(provider(db,'email'),/SMTP host/);
 });
+
+test('Broad delivery is channel-specific and requires valid individual recipients',async()=>{
+ const {normalizePhone}=await import('../server/contacts.js');
+ const previous={...process.env};
+ try{
+  Object.assign(process.env,{APP_MODE:'test',EMAIL_DELIVERY_MODE:'allowlist',SMS_DELIVERY_MODE:'allowlist',TEST_EMAIL_ALLOWLIST:'*',TEST_SMS_ALLOWLIST:'8801*'});
+  for(const prefix of '3456789'){
+   const suffix='1'+prefix+'12345678';
+   for(const start of ['0','880','+880']){
+    assert.ok(allowed('sms',start+suffix));
+    assert.equal(normalizePhone(start+suffix),'+880'+suffix);
+   }
+  }
+  for(const number of ['01212345678','+12125551234','0171234567','01712345678,01812345678','8801*'])assert.ok(!allowed('sms',number));
+  assert.ok(allowed('email','visitor+tag@example.com'));
+  for(const address of ['admin@example.test','bad','one@example.org,two@example.org'])assert.ok(!allowed('email',address));
+  process.env.TEST_SMS_ALLOWLIST='*';
+  assert.ok(!allowed('sms','01712345678'));
+  process.env.EMAIL_DELIVERY_MODE='local';
+  assert.ok(!allowed('email','visitor@example.com'));
+ }finally{
+  for(const k of ['APP_MODE','EMAIL_DELIVERY_MODE','SMS_DELIVERY_MODE','TEST_EMAIL_ALLOWLIST','TEST_SMS_ALLOWLIST']){
+   if(previous[k]===undefined)delete process.env[k];else process.env[k]=previous[k];
+  }
+ }
+});
