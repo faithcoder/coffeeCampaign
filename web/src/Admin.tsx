@@ -22,11 +22,23 @@ const groups=[
 ] as const;
 const titles:Record<string,string>={Inbox:'Test Inbox',Overview:'Dashboard',Audit:'Audit log'};
 const sections=groups.flatMap(([,links])=>links.map(([name])=>name));
-const current=()=>/^#(?:outlets$|partners(?:\/|$))/.test(location.hash)?'Partners':sections.find(s=>location.hash==='#'+s.toLowerCase())??'Overview';
+const current=()=>/^#settings\/(users|delivery)$/.test(location.hash)?'Settings':/^#(?:outlets$|partners(?:\/|$))/.test(location.hash)?'Partners':sections.find(s=>location.hash==='#'+s.toLowerCase())??'Overview';
 export function Admin({api,user,error,logout,localInbox}:{localInbox:boolean;api:Api,user:{name:string;superUser?:boolean;staffAccess?:boolean},error:string,logout:()=>void}){
  const [page,setPage]=useState<string>(current),[mobile,setMobile]=useState(false),[compact,setCompact]=useState(false);
  const [alerts,setAlerts]=useState(false),[hours,setHours]=useState('24'),[rev,setRev]=useState(0),[data,setData]=useState<any>(),[issue,setIssue]=useState('');
  const [creating,setCreating]=useState(false);
+ const [delivery,setDelivery]=useState<'test'|'live'>();
+ useEffect(()=>{
+  let seq=0;
+  function refresh(){
+   const request=++seq;
+   api('/admin/delivery-settings/access').then(x=>{if(request===seq)setDelivery(x.mode)}).catch(()=>{if(request===seq)setDelivery(undefined)});
+  }
+  refresh();
+  window.addEventListener('focus',refresh);
+  window.addEventListener('delivery-change',refresh);
+  return ()=>{seq++;window.removeEventListener('focus',refresh);window.removeEventListener('delivery-change',refresh)};
+ },[api]);
  const menu=useRef<HTMLDialogElement>(null);
  useEffect(()=>{
   function change(){setPage(current());setCreating(false);window.scrollTo(0,0)}
@@ -65,7 +77,7 @@ export function Admin({api,user,error,logout,localInbox}:{localInbox:boolean;api
     <button className="iconBtn mobileOnly" aria-label="Open menu" onClick={()=>setMobile(true)}><Menu/></button>
     <div className="crumb"><Coffee/> Coffee &amp; Food <ChevronRight/><strong>{page}</strong></div>
     <div className="barEnd">
-     <span className="mode">Test mode</span>
+     {delivery&&<span className="mode" data-delivery={delivery}>{delivery==='live'?'Live delivery':'Test delivery'}</span>}
      <button className="iconBtn bell" aria-label="Notifications" aria-expanded={alerts} onClick={()=>setAlerts(!alerts)}>
       <Bell/>{Object.values(tasks).some(n=>Number(n)>0)&&<i/>}
      </button>
@@ -91,11 +103,29 @@ export function Admin({api,user,error,logout,localInbox}:{localInbox:boolean;api
      page==='Reports'?<Reports api={api}/>:
      page==='Integrations'?<Integrations api={api}/>:
      page==='Inbox'?localInbox?<TestInbox api={api}/>:<p>Available to the local demo administrator only.</p>:
-     page==='Settings'?<div className="panel padded settingsPage">{user.staffAccess&&<Staff api={api} create/>}<DeliverySettings api={api}/></div>:
+     page==='Settings'?<SettingsPages api={api} staff={!!user.staffAccess}/>:
      page==='Deliveries'?<div className="panel padded deliveryPage"><Deliveries api={api}/></div>:
      page==='Redemptions'?<Redemptions api={api}/>:
      <Records key={page} api={api} page={page} create={creating} changed={()=>setRev(n=>n+1)}/>}
    </div>
   </div>
+ </div>
+}
+
+function SettingsPages({api,staff}:{api:Api;staff:boolean}){
+ const [route,setRoute]=useState(location.hash);
+ useEffect(()=>{
+  const update=()=>setRoute(location.hash);
+  window.addEventListener('hashchange',update);
+  return ()=>window.removeEventListener('hashchange',update);
+ },[]);
+ const users=staff&&route!=='#settings/delivery';
+ return <div className="configArea">
+  <div className="configLinks" role="navigation" aria-label="Settings">
+   {staff&&<a href="#settings/users" aria-current={users?'page':undefined}><Users size={17}/>Add Users</a>}
+   <a href="#settings/delivery" aria-current={!users?'page':undefined}><Mail size={17}/>Email &amp; SMS</a>
+  </div>
+  {users?<div className="panel padded userSetup"><Staff api={api} create/></div>:
+   <div className="panel padded settingsPage"><DeliverySettings api={api}/></div>}
  </div>
 }

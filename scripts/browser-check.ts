@@ -55,7 +55,7 @@ try{
  const branch=await result.getAttribute('data-branch');
  await result.click();
  await page.locator('.chosenOutlet').filter({hasText:'Banani'}).waitFor();
- await page.getByLabel('Final bill (BDT)').fill('400');await page.getByRole('checkbox').check();await page.getByRole('button',{name:'Review with cashier'}).click();await page.getByRole('heading',{name:'Cashier confirmation'}).waitFor();await page.locator('.approvalRef code').filter({hasText:/HC-[A-Z0-9]{4,}/}).waitFor();
+ await page.getByLabel('Total Payable Amount (BDT)').fill('400');await page.getByRole('checkbox').check();await page.getByRole('button',{name:'Review with cashier'}).click();await page.getByRole('heading',{name:'Cashier confirmation'}).waitFor();await page.locator('.approvalRef code').filter({hasText:/HC-[A-Z0-9]{4,}/}).waitFor();
  for(const width of [320,390,768,1440]){
   await page.setViewportSize({width,height:844});
   if(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth))throw new Error('Approval layout overflow at '+width);

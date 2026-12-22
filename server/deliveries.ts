@@ -5,11 +5,18 @@ import type {Pool} from 'mysql2/promise';
 import {transaction,rows,type Database} from './sql.js';
 import {readConfig} from './config.js';
 import {callbackRequest,receiveCallback} from './callback.js';
+export async function deliveryMode(db:Database,lock=false){
+ const [state]=await rows(db,'SELECT mode,revision FROM delivery_mode WHERE id=1'+(lock?' LOCK IN SHARE MODE':''));
+ return state??{mode:'test',revision:0};
+}
 export async function enqueue(db:Database,key:string,kind:'email'|'sms'|'upmind',payload:any){
  if(kind!=='upmind'&&payload.to&&!key.startsWith('preview:')&&allowed(kind,payload.to)){
-  payload={...payload,transport:kind==='email'?'SMTP':'BulkSMSBD'};
+  const state=await deliveryMode(db,true);
+  if(state.mode==='live')payload={...payload,modeRevision:state.revision,transport:kind==='email'?'SMTP':'BulkSMSBD'};
  }
- await db.execute('INSERT IGNORE INTO delivery_outbox (id,delivery_key,kind,payload,next_run,queued_at) VALUES (?,?,?,?,UTC_TIMESTAMP(3),UTC_TIMESTAMP(3))',[randomUUID(),key,kind,JSON.stringify(payload)])}
+ await db.execute('INSERT IGNORE INTO delivery_outbox (id,delivery_key,kind,payload,next_run,queued_at) VALUES (?,?,?,?,UTC_TIMESTAMP(3),UTC_TIMESTAMP(3))',[randomUUID(),key,kind,JSON.stringify(payload)]);
+ return !!payload.transport;
+}
 export const retryDelays=[60,300,1800,7200,21600,43200,86400];
 async function finish(db:Database,job:Record<string,any>,now:Date,status:number|null,reason?:string,stop=false){
  const ok=status!==null&&status>=200&&status<300;
@@ -70,6 +77,9 @@ export async function runTestWorker(pool:Pool,clock?:Date){
    const [job]=await rows(db,"SELECT * FROM delivery_outbox WHERE id=? AND state='leased' AND lease_token=? AND lease_until>? FOR UPDATE",[claim.id,claim.token,now]);
    if(!job)return;
    if(job.kind==='upmind'||!job.payload.transport)return finish(db,job,now,await receiveLocally(db,job));
+   const state=await deliveryMode(db,true);
+   if(state.mode!=='live'||state.revision!==job.payload.modeRevision)
+    return finish(db,job,now,409,'Delivery mode changed. Message suppressed.',true);
    const [prefix,id]=job.delivery_key.split(':');
    const table=prefix==='otp'?'otp_challenges':prefix==='bind'?'phone_challenges':prefix==='outlet-phone'?'outlet_phone_challenges':null;
    if(table&&!(await rows(db,'SELECT id FROM '+table+' WHERE id=? AND consumed_at IS NULL AND expires_at>UTC_TIMESTAMP(3)',[id])).length)

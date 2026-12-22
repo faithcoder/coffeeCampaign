@@ -126,7 +126,7 @@ function App(){
     <div>{v.offer}</div></div>
    <div className="couponStub"><p>Valid until {date(v.expires_at)} · Dhaka</p>
     <details><summary>Voucher details</summary><p>Coupon code<br/><code>{v.pos_code}</code>{v.code!==v.pos_code&&<small> · Original code {v.code}</small>}</p><p>Invoice {v.invoice_number}</p>
-    {v.has_banner&&<img alt="" src={'/api/vouchers/'+v.id+'/banner'}/>}<p>{v.description}</p><p>{v.terms}</p></details>
+    {!!Number(v.has_banner)&&<img alt="" src={'/api/vouchers/'+v.id+'/banner'}/>}<p>{v.description}</p><p>{v.terms}</p></details>
     <button disabled={state!=='available'} onClick={()=>select(v)}>{state==='available'?'Redeem':label}</button></div>
    </article>})}{!vouchers.length&&<p>No vouchers yet. Eligible invoices will appear here once issued.</p>}</div></>}
  {(section==='partner-statement'||section==='redemptions')&&<VisitHistory api={api} role={user.role} onOpen={setSuccess}/>}

@@ -1,9 +1,9 @@
-import {randomUUID,randomBytes} from 'node:crypto';
+import {randomUUID,randomInt} from 'node:crypto';
 import type {Pool,PoolConnection} from 'mysql2/promise';
 import {z} from 'zod';
 import {rows,transaction,HttpError} from './sql.js';
 import {verifyInvoice} from './domain/signature.js';
-import {posCode} from './pos-code.js';
+
 import {enqueue} from './deliveries.js';
 import {readConfig} from './config.js';
 
@@ -32,11 +32,32 @@ export async function issueLocked(db:PoolConnection,request:any,campaignId?:stri
  const email=request.email_key;
  await db.execute("INSERT INTO users (id,email,name) VALUES (?,?,?) ON DUPLICATE KEY UPDATE id=id",[randomUUID(),email,request.customer_name||'Customer']);
  const [user]=await rows(db,'SELECT id FROM users WHERE email=?',[email]);
- const provisionalCode=randomBytes(16).toString('hex').toUpperCase();
  const id=randomUUID();const expires=new Date(Date.now()+campaign.validity_days*86400000);
- const [insert]=await db.execute<import("mysql2/promise").ResultSetHeader>('INSERT INTO vouchers (id,request_id,user_id,campaign_id,code,offer,terms,terms_version,face_poisha,expires_at,source,percent_bps,minimum_usd_cents) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',[id,request.id,user.id,campaign.id,provisionalCode,campaign.offer,campaign.terms,campaign.terms_version,campaign.face_poisha,expires,campaignId?'manual':'upmind',campaign.percent_bps,campaign.minimum_usd_cents]);
- const code=posCode(insert.insertId);
- await db.execute('UPDATE vouchers SET code=? WHERE id=?',[code,id]);
+ // Keep the existing base-36 POS renderer and its unique index for historical vouchers.
+ const available=Array.from({length:9999},(_,i)=>String(i+1).padStart(4,'0'));
+ let reserved:Set<string>|undefined;
+ let code='';
+ while(available.length){
+  const pick=randomInt(available.length);
+  const digits=available[pick];
+  available[pick]=available[available.length-1];
+  available.pop();
+  if(reserved?.has(digits))continue;
+  const position=parseInt(digits,36);
+  code='HC-'+digits;
+  try{
+   await db.execute('INSERT INTO vouchers (id,request_id,user_id,campaign_id,code,pos_number,offer,terms,terms_version,face_poisha,expires_at,source,percent_bps,minimum_usd_cents) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)',[id,request.id,user.id,campaign.id,code,position,campaign.offer,campaign.terms,campaign.terms_version,campaign.face_poisha,expires,campaignId?'manual':'upmind',campaign.percent_bps,campaign.minimum_usd_cents]);
+   break;
+  }catch(e:any){
+   if(e.code!=='ER_DUP_ENTRY'||!/(?:'|[.])(?:code|uq_voucher_pos_number)'/i.test(e.message))throw e;
+   code='';
+   if(!reserved){
+    const used=await rows(db,'SELECT code,pos_number FROM vouchers WHERE pos_number<=? OR code LIKE ?',[parseInt('9999',36),'HC-____']);
+    reserved=new Set(used.flatMap(v=>[v.code.slice(3),v.pos_number.toString(36).padStart(4,'0')]));
+   }
+  }
+ }
+ if(!code)throw new HttpError(409,'codes_full','All four-digit voucher codes are in use.');
  await db.execute('INSERT INTO voucher_outlets (voucher_id,outlet_id) SELECT ?,outlet_id FROM campaign_outlets WHERE campaign_id=?',[id,campaign.id]);
  await db.execute("UPDATE invoice_requests SET state='issued',reason=NULL WHERE id=?",[request.id]);
  if(!campaignId && readConfig().voucherEmailOwner==='app'){

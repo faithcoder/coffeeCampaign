@@ -5,7 +5,7 @@ export function Staff({api,owner=false,create=false,done,legacy}:{api:Api;owner?
  const [busy,setBusy]=useState(false),[message,setMessage]=useState('');
  return <section className={create?'history':'login'}>
   <h2>{create?'Add Users':owner?'Super admin sign-in':'Administrator sign-in'}</h2>
-  {create&&<p>New administrators sign in at /staff. Password administrators have full settings and user management access.</p>}
+  {create&&<p>Administrators can manage users and all settings. They sign in at /staff.</p>}
   <form onSubmit={async e=>{
    e.preventDefault();if(busy)return;
    const form=e.currentTarget,fields=Object.fromEntries(new FormData(form));
@@ -19,7 +19,7 @@ export function Staff({api,owner=false,create=false,done,legacy}:{api:Api;owner?
    }catch(e){setMessage((e as Error).message)}finally{setBusy(false)}
   }}>
     <label>Email<input name="email" type="email" required autoComplete="username" maxLength={254}/></label>
-    <label>Password<input name="password" type="password" minLength={12} maxLength={128} required autoComplete={create?'new-password':'current-password'}/></label>
+    <label>{create?'Initial password':'Password'}<input name="password" type="password" minLength={12} maxLength={128} required autoComplete={create?'new-password':'current-password'}/></label>
     {create&&<small>Use at least 12 characters.</small>}
    <button disabled={busy}>{busy?'Please wait…':create?'Add administrator':'Sign in'}</button>
    {legacy&&<button type="button" className="quiet" onClick={legacy}>Use a verification code</button>}

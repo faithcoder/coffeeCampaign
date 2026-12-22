@@ -33,20 +33,20 @@ Admin-created branches receive unique BR- codes followed by four digits (for exa
 
 ### Optional external tests
 
-Both channels default to local. Save provider settings as a password administrator before enabling external tests. Use a dedicated approved test recipient first. Use the same environment in SSH and Enhance. Restart after changes.
+Run `npm run migrate` with the site's private database environment to apply 056_delivery_mode.sql before starting the new worker. Existing vouchers retain their original references. New voucher codes are randomly selected from HC-0001 through HC-9999, without reuse. A full pool blocks new issuance.
+
+Settings → Add Users manages administrator accounts. Settings → Email & SMS controls outgoing messages. Delivery starts in Test after this upgrade. Test messages stay local, including OTPs. Check SMTP authentication and SMS balance without sending messages. Save both provider configurations before enabling Live. To authorize all supported destinations, set these Enhance worker variables and restart the worker.
 
 ```dotenv
 APP_MODE=test
 EMAIL_DELIVERY_MODE=allowlist
 TEST_SMTP_HOST=mail.campaign.eyhost.top
-TEST_EMAIL_ALLOWLIST=
+TEST_EMAIL_ALLOWLIST=*
 SMS_DELIVERY_MODE=allowlist
-TEST_SMS_ALLOWLIST=
+TEST_SMS_ALLOWLIST=8801*
 ```
 
-For broad external testing, set TEST_EMAIL_ALLOWLIST=* and TEST_SMS_ALLOWLIST=8801* as standalone values. Keep both delivery modes set to allowlist. This enables real messages for every valid email except .test and Bangladesh mobile numbers starting 013 through 019. Email addresses do not indicate the recipient’s country. SMS charges can apply. This includes automatic messages. Restrict access to the test deployment and use controlled data. Restore individual lists and restart after testing.
-
-Enter comma-separated approved addresses or Bangladesh mobile numbers in the corresponding lists. Empty lists send nothing. All message types for these destinations, including OTPs, reminders and invitations, can go outside the application. Use only controlled test data. Set a channel back to local to disable it. Live mode remains locked.
+Sign in with an administrator password and confirm Live to send new messages to valid non-.test email addresses and Bangladesh mobile numbers (013–019). SMS charges apply. This affects all message types, including invitations, login codes, vouchers and reminders. Local preview buttons stay local. Switching modes invalidates unsent external jobs from earlier modes, including pre-upgrade jobs. Request fresh codes or invitations as needed. Previously submitted messages cannot be recalled. The delivery switch only controls messaging and leaves billing and application mode unchanged.
 
 Use the full mailbox as SMTP username, a separate sender name, and port 587 STARTTLS or 465 TLS. Test SMTP connection verifies authentication. Send test email queues a real message to an approved destination. For BulkSMSBD use sender Hosting.com, endpoint https://bulksmsbd.net/api/smsapi and a freshly rotated API key. Check SMS balance uses HTTPS POST. No HTTP fallback. Local sample buttons always use fictional recipients.
 

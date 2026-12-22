@@ -6,7 +6,7 @@ const defaults:Config[]=[
  {channel:'sms',revision:0,configured:false,sender:'Hosting.com',provider:'BulkSMSBD',endpoint:'https://bulksmsbd.net/api/smsapi'}
 ];
 
-type Access={broad?:Record<'email'|'sms',boolean>;manage:boolean;staff:boolean;email:boolean;sms:boolean;keyReady:boolean};
+type Access={mode:"test"|"live";revision:number;broad?:Record<'email'|'sms',boolean>;manage:boolean;staff:boolean;email:boolean;sms:boolean;keyReady:boolean};
 function Channel({config,api,access}:{config:Config;api:Api;access:Access}){
  const [saved,setSaved]=useState(config),[busy,setBusy]=useState(false),[message,setMessage]=useState('');
  const email=saved.channel==='email';
@@ -35,7 +35,7 @@ function Channel({config,api,access}:{config:Config;api:Api;access:Access}){
  }
  return <article className="history">
   <h3>{email?'SMTP email':'SMS gateway'}</h3>
-  {access.broad?.[saved.channel]?<p role="alert"><strong>{email?'Real email delivery to all valid addresses except .test':'Real SMS delivery to all Bangladesh mobile numbers (013–019). Charges may apply.'}</strong></p>:<p>{access[saved.channel]?'Allowlisted recipients only':'Local inbox only'}</p>}
+  {access.mode==='test'?<p>Test inbox only</p>:access.broad?.[saved.channel]?<p role="alert"><strong>{email?'Real email delivery to all valid addresses except .test':'Real SMS delivery to all Bangladesh mobile numbers (013–019). Charges may apply.'}</strong></p>:<p>{access[saved.channel]?'Allowlisted recipients only':'Local inbox only'}</p>}
   <form inert={busy||!access.manage} onChange={()=>{setDirty(true);setMessage('')}} autoComplete="off" onSubmit={async e=>{
    e.preventDefault();
    const form=e.currentTarget,fields=new FormData(form);
@@ -45,7 +45,7 @@ function Channel({config,api,access}:{config:Config;api:Api;access:Access}){
    try{
     setSaved(await api('/admin/delivery-settings',data));
     (form.elements.namedItem('secret') as HTMLInputElement).value='';
-    setDirty(false);setMessage('Settings saved. Only allowlisted destinations can receive messages.');
+    setDirty(false);setMessage('Settings saved.');
    }catch(error){setMessage((error as Error).message)}finally{setBusy(false)}
   }}>
    {email?<>
@@ -69,8 +69,8 @@ function Channel({config,api,access}:{config:Config;api:Api;access:Access}){
   {saved.configured&&access.staff&&!access[saved.channel]&&<p>For external checks, set {saved.channel.toUpperCase()}_DELIVERY_MODE=allowlist in Enhance and restart the worker.</p>}
   {saved.configured&&access.staff&&access[saved.channel]&&<>
    <button disabled={busy||dirty} className="quiet" onClick={()=>remote(false)}>{email?'Test SMTP connection':'Check SMS balance'}</button>
-   <label>Approved test {email?'email':'mobile number'}<input value={recipient} type={email?'email':'tel'} onChange={e=>setRecipient(e.target.value)}/></label>
-   <button disabled={busy||dirty||!recipient.trim()} onClick={()=>remote(true)}>Send test {email?'email':'SMS'}</button>
+   {access.mode==='live'&&<><label>Test {email?'email':'mobile number'}<input value={recipient} type={email?'email':'tel'} onChange={e=>setRecipient(e.target.value)}/></label>
+   <button disabled={busy||dirty||!recipient.trim()} onClick={()=>remote(true)}>Send test {email?'email':'SMS'}</button></>}
   </>}
   <p role="status">{message}</p>
  </article>
@@ -79,10 +79,25 @@ function Channel({config,api,access}:{config:Config;api:Api;access:Access}){
 export function DeliverySettings({api}:{api:Api}){
  const [items,setItems]=useState<Config[]>(),[error,setError]=useState('');
  const [access,setAccess]=useState<Access>();
+ const [saving,setSaving]=useState(false);
+ async function switchMode(mode:Access['mode']){
+  if(!access||saving||mode===access.mode)return;
+  if(mode==='live'&&!window.confirm('Enable real delivery for all valid email addresses and Bangladesh mobile numbers? SMS charges may apply.'))return;
+  setSaving(true);setError('');
+  try{
+   const state=await api('/admin/delivery-settings/mode',{mode,revision:access.revision});
+   setAccess({...access,...state});
+   window.dispatchEvent(new Event('delivery-change'));
+  }catch(e){setError((e as Error).message)}finally{setSaving(false)}
+ }
  useEffect(()=>{Promise.all([api('/admin/delivery-settings'),api('/admin/delivery-settings/access')])
   .then(([items,access])=>{setItems(items);setAccess(access)}).catch(e=>setError(e.message))},[api]);
  return <>
-  <p>Local by default. Provider checks and real test messages require administrator password sign-in and server allowlist mode. Local previews never leave the application.</p>
+  {access&&<div className="modeBar" data-mode={access.mode}>
+   <div><h3>Delivery mode</h3><p role="status">{access.mode==='live'?'Live · New messages go to real recipients. SMS charges may apply.':'Test · Email and SMS stay in the local inbox. Switching to Live will not send them.'}</p></div>
+   <div role="group" aria-label="Delivery mode">{(['test','live'] as const).map(m=>
+    <button key={m} type="button" aria-pressed={access.mode===m} disabled={!access.staff||saving} onClick={()=>switchMode(m)}>{m==='test'?'Test':'Live'}</button>)}</div>
+  </div>}
   {error&&<p role="alert">{error}</p>}
   {access&&!access.staff&&<p role="status">{access.manage?'Local previews available.':'Settings are read-only.'} For provider access, sign out and sign in with an administrator password.</p>}
   {access&&!access.keyReady&&<p className="error" role="alert">Check TEST_ENCRYPTION_KEY in Enhance. Restore the original 64-character hexadecimal key.</p>}
@@ -121,7 +136,7 @@ function TemplateEditor({api,item,update}:{api:Api,item:Template,update:(t:Templ
    setPreview(response.preview);
    if(save){
     update({...item,...response});setBody(response.body);
-    setMessage('Saved for future Test messages. Queued messages keep their original text.');
+    setMessage('Saved for future messages. Queued messages keep their original text.');
    }
   }catch(e){setMessage((e as Error).message)}finally{setBusy(false)}
  }

@@ -6,7 +6,7 @@ import {openDatabase} from '../server/db.js';
 import {createApp} from '../server/app.js';
 import {rows} from '../server/sql.js';
 import {hash,otpHash} from '../server/security.js';
-import {runTestWorker} from '../server/deliveries.js';
+import {enqueue,runTestWorker} from '../server/deliveries.js';
 import {normalizePhone} from '../server/contacts.js';
 
 async function harness(){
@@ -155,6 +155,26 @@ test('Password administrators manage staff, settings and manual vouchers',{skip:
    const checked=await h.call('/admin/delivery-settings/check',{channel:input.channel,revision:saved.data.revision},session);
    assert.equal(checked.status,200);
   }
+  assert.equal(access.data.mode,'test');
+  const modePath='/admin/delivery-settings/mode';
+  assert.equal((await h.call(modePath,{mode:'live',revision:0},regular)).status,403);
+  const original={...process.env};
+  try{
+   Object.assign(process.env,{TEST_SMTP_HOST:'mail.example.org',EMAIL_DELIVERY_MODE:'allowlist',SMS_DELIVERY_MODE:'allowlist',TEST_EMAIL_ALLOWLIST:'*',TEST_SMS_ALLOWLIST:'8801*'});
+   const to='01712345678';
+   assert.equal(await enqueue(h.db,randomUUID(),'sms',{to}),false);
+   const live=await h.call(modePath,{mode:'live',revision:access.data.revision},session);
+   assert.equal(live.status,200,JSON.stringify(live.data));
+   const key=randomUUID();
+   assert.equal(await enqueue(h.db,key,'sms',{to}),true);
+   assert.equal(await enqueue(h.db,randomUUID(),'email',{to:'recipient@example.org'}),true);
+   assert.equal((await h.call(modePath,{mode:'test',revision:live.data.revision},session)).status,200);
+   assert.equal(await enqueue(h.db,randomUUID(),'email',{to:'recipient@example.org'}),false);
+   await runTestWorker(h.db);
+   const [stopped]=await rows(h.db,'SELECT state,last_error FROM delivery_outbox WHERE delivery_key=?',[key]);
+   assert.equal(stopped.state,'failed');
+   assert.match(stopped.last_error,/suppressed/);
+  }finally{for(const key of Object.keys(process.env))if(!(key in original))delete process.env[key];Object.assign(process.env,original)}
   assert.equal((await h.call('/admin/users',{email,password},session)).status,201);
   const staff=await h.call('/auth/password',{email,password,superLogin:false});
   assert.equal(staff.status,200);
@@ -184,7 +204,7 @@ test('Password administrators manage staff, settings and manual vouchers',{skip:
   assert.equal((await h.call('/admin/customers',{...customer,email},admin)).status,409);
   const result=await h.call('/admin/customers',customer,admin);
   assert.equal(result.status,201,JSON.stringify(result.data));
-  assert.match(result.data.code,/^HC-/);
+  assert.match(result.data.code,/^HC-[0-9]{4}$/);
   assert.equal((await h.call('/admin/customers',customer,admin)).status,409);
   const invoiceNumber=randomUUID();
   await payment(invoiceNumber);

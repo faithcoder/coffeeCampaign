@@ -5,7 +5,7 @@ import type {Pool} from 'mysql2/promise';
 import {rows,transaction,HttpError} from './sql.js';
 import {audit,limit} from './security.js';
 import {normalizePhone} from './contacts.js';
-import {allowed} from './transports.js';
+
 import {enqueue} from './deliveries.js';
 import {invoiceSchema,issueLocked,readyEmail} from './issuance.js';
 import {localAdminAllowed} from './local-admin.js';
@@ -57,14 +57,15 @@ export function voucherAdmin(pool:Pool){
    const voucher=await issueLocked(db,record,campaignId);
    if(!voucher)throw new HttpError(409,'unavailable','Choose an active campaign with an open branch.');
    const [issued]=await rows(db,'SELECT code FROM vouchers WHERE id=?',[voucher.id]);
-   await enqueue(db,'manual-email:'+voucher.id,'email',readyEmail(email,invoiceNumber,issued.code,voucher.offer,voucher.expires_at));
-   const emailDelivery=allowed('email',email)?'Queued for SMTP':'Queued for local inbox';
-   const delivery=input.sendSms?(allowed('sms',phone)?'Queued for BulkSMSBD':'Queued for local inbox'):'SMS not requested';
+   const externalEmail=await enqueue(db,'manual-email:'+voucher.id,'email',readyEmail(email,invoiceNumber,issued.code,voucher.offer,voucher.expires_at));
+   const emailDelivery=externalEmail?'Queued for SMTP':'Queued for local inbox';
+   let delivery='SMS not requested';
    if(input.sendSms){
     const expiry=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Dhaka'}).format(voucher.expires_at);
     const url=(process.env.APP_URL||'http://localhost:5173').replace(/\/$/,'')+'/dashboard';
-    await enqueue(db,'manual-voucher:'+voucher.id,'sms',{template:'manual_voucher',to:phone,
+    const externalSms=await enqueue(db,'manual-voucher:'+voucher.id,'sms',{template:'manual_voucher',to:phone,
      message:'Hosting.com invoice '+invoiceNumber+' | Voucher '+issued.code+' | Expires '+expiry+' | '+url});
+    delivery=externalSms?'Queued for BulkSMSBD':'Queued for local inbox';
    }
    await audit(db,res.locals.user.id,'customer.voucher_issued',voucher.id,{invoiceNumber,campaignId,sendSms:input.sendSms,eligibilityConfirmed:true});
    return {code:issued.code,emailDelivery,delivery,expires:voucher.expires_at};

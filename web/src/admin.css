@@ -441,3 +441,28 @@ body:has(.console dialog[open]){overflow:hidden}
 .console .brandProfile .panelHead{flex-wrap:wrap;gap:10px}
 .console .brandProfile .panelHead small{margin-top:4px}
 @media(max-width:580px){.console .brandProfile .tableTools .search{flex-basis:100%}.console .brandProfile .tableTools select{max-width:100%}}
+
+.console .configLinks{display:flex;gap:18px;border-bottom:1px solid var(--border);margin-bottom:20px;flex-wrap:wrap}
+.console .configLinks a{display:inline-flex;align-items:center;gap:7px;text-decoration:none;color:#596862;padding:12px 3px;border-bottom:3px solid transparent;font-size:14px;font-weight:600}
+.console .configLinks a[aria-current]{border-color:#07654d;color:#07654d}
+.console .userSetup>section{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);align-items:start;column-gap:36px;border:0;padding:0}
+.console .userSetup>section>*{grid-column:1;min-width:0}
+.console .userSetup>section>.wrap{grid-column:2;grid-row:1/6;border-left:1px solid var(--border);padding-left:28px;align-self:stretch}
+.console .userSetup h2,.console .userSetup h3{margin:0 0 12px;font-size:17px}
+.console .userSetup form{margin-top:12px}
+.console .modeBar{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:16px;background:#f3f6fb;padding:18px;border-radius:12px}
+.console .modeBar[data-mode=live]{background:#e7f7ef}
+.console .modeBar h3,.console .modeBar p{margin:0}
+.console .modeBar p{margin-top:5px;font-size:13px}
+.console .modeBar [role=group]{display:flex;padding:4px;border:1px solid var(--border);border-radius:11px;background:white}
+.console .modeBar button{background:white;color:#43544f;border:0;min-width:74px;min-height:40px;margin:0}
+.console .modeBar button[aria-pressed=true]{background:#33465b;color:white}
+.console .modeBar[data-mode=live] button[aria-pressed=true]{background:#07654d}
+@media(max-width:800px){
+ .console .userSetup>section{display:block}
+ .console .userSetup>section>.wrap{border:0;padding:22px 0 0}
+ .console .configLinks{gap:12px}
+ .console .settingsPage>.history{min-width:0;padding:14px;overflow-wrap:anywhere}
+}
+.console .mode[data-delivery=live]{background:#dcf7eb;color:#07583f}
+.console .mode[data-delivery=live]:before{background:currentColor}
