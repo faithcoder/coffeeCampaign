@@ -194,7 +194,7 @@ test('Password administrators manage staff, settings and manual vouchers',{skip:
   const partner=await h.call('/admin/partners',{name:'Coffee outlet'},admin);
   const branch=await h.call('/admin/partner-outlets',{partnerId:partner.data.id,name:'Dhaka',address:'Dhaka 1212',pin:'a#'},admin);
   assert.equal(branch.status,201,JSON.stringify(branch.data));
-  assert.match(branch.data.code,/^[0-9]{4}$/);
+  assert.match(branch.data.code,/^BR-[0-9]{4}$/);
   const [account]=await rows(h.db,'SELECT id FROM users WHERE email=?',[customer.email]);
   const accountSession=await h.session(account.id);
   const vouchers=await h.call('/vouchers',undefined,accountSession);
@@ -205,9 +205,14 @@ test('Password administrators manage staff, settings and manual vouchers',{skip:
   await h.db.execute('UPDATE outlets SET code=? WHERE id=?',[previous,legacy.data.id]);
   const published=await h.call('/admin/partner-outlets/'+legacy.data.id+'/publish',{},admin);
   assert.equal(published.status,200);
-  assert.match(published.data.code,/^[0-9]{4}$/);
+  assert.match(published.data.code,/^BR-[0-9]{4}$/);
   const refreshed=await h.call('/vouchers',undefined,accountSession);
   assert.ok(refreshed.data[0].outlets.some((o:any)=>o.code===published.data.code&&o.legacy_code===previous));
+  const numeric=branch.data.code.slice(3);
+  await h.db.execute("UPDATE outlets SET code=? WHERE id=?",[numeric,branch.data.id]);
+  const upgraded=await h.call("/admin/partner-outlets/"+branch.data.id+"/publish",{},admin);
+  assert.equal(upgraded.data.code,branch.data.code);
+  assert.ok((await h.call("/vouchers",undefined,accountSession)).data[0].outlets.some((o:any)=>o.numeric_code===numeric));
   const created=await h.call('/admin/campaigns',{name:'Coffee',description:'Dhaka',offer:'Free drink',terms:'One time',facePoisha:50000,validityDays:30,startsAt:new Date().toISOString(),endsAt:new Date(Date.now()+86400000).toISOString(),state:'active',automatic:false,outletIds:[branch.data.id]},admin);
   assert.equal(created.status,201,JSON.stringify(created.data));
   const check=await h.call('/intents',{voucherId:vouchers.data.find((v:any)=>v.code===second.data.code).id,outletId:branch.data.id,bill:'300',acknowledged:true},accountSession);

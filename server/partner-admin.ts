@@ -30,7 +30,15 @@ export function partnerAdminRouter(pool:Pool){
    const [branch]=await rows(db,"SELECT code FROM outlets WHERE id=? AND active=1 AND archived=0 FOR UPDATE",[id]);
    if(!branch)throw new HttpError(409,'inactive','Activate this branch first.');
    let code=branch.code;
-   if(/^BR-[0-9A-F]{12}$/i.test(code)){
+   if(/^[0-9]{4}$/.test(code)){
+    const [taken]=await rows(db,'SELECT id FROM outlets WHERE code=?',['BR-'+code]);
+    if(taken)code=await shortCode(db,c=>db.execute('UPDATE outlets SET code=? WHERE id=?',[c,id]));
+    else{
+     code='BR-'+code;
+     await db.execute('UPDATE outlets SET code=? WHERE id=?',[code,id]);
+    }
+    await audit(db,res.locals.user.id,'branch.short_code',id,{previous:branch.code});
+   }else if(/^BR-[0-9A-F]{12}$/i.test(code)){
     code=await shortCode(db,c=>db.execute('UPDATE outlets SET code=? WHERE id=?',[c,id]));
     await audit(db,res.locals.user.id,'branch.short_code',id,{previous:branch.code});
    }

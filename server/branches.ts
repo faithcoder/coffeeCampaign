@@ -4,10 +4,10 @@ import {rows,HttpError} from './sql.js';
 
 // Retry collisions against the unique code index, including archived branches.
 export async function shortCode(db:PoolConnection,write:(code:string)=>Promise<unknown>){
- const occupied=new Set((await rows(db,"SELECT code FROM outlets WHERE code REGEXP '^[0-9]{4}$'")).map(r=>r.code));
+ const occupied=new Set((await rows(db,"SELECT CONCAT('BR-',RIGHT(code,4)) code FROM outlets WHERE code REGEXP '^(BR-)?[0-9]{4}$'")).map(r=>r.code));
  const start=randomInt(10000);
  for(let n=0;n<10000;n++){
-  const code=String((start+n)%10000).padStart(4,'0');
+  const code='BR-'+String((start+n)%10000).padStart(4,'0');
   if(occupied.has(code))continue;
   try{await write(code);return code}
   catch(e:any){if(e.code!=='ER_DUP_ENTRY')throw e}

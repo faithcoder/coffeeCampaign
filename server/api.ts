@@ -30,7 +30,7 @@ export function privateApi(pool:Pool){
  });
  router.get('/vouchers',async(_req,res)=>{
   const vouchers=await rows(pool,`SELECT v.*,${posCodeSql} AS pos_code,c.description,(c.banner_file IS NOT NULL) AS has_banner,r.invoice_number FROM vouchers v JOIN campaigns c ON c.id=v.campaign_id JOIN invoice_requests r ON r.id=v.request_id WHERE v.user_id=? ORDER BY v.created_at DESC`,[res.locals.user.id]);
-  for(const voucher of vouchers)voucher.outlets=await rows(pool,`SELECT o.id,o.code,(SELECT JSON_UNQUOTE(JSON_EXTRACT(a.detail,'$.previous')) FROM audit_events a WHERE a.action='branch.short_code' AND a.entity_id=o.id LIMIT 1) legacy_code,o.name,o.address,o.opens_at,o.closes_at,o.latitude,o.longitude,p.name AS partner_name FROM voucher_outlets vo JOIN outlets o ON o.id=vo.outlet_id JOIN partners p ON p.id=o.partner_id WHERE vo.voucher_id=? AND o.active=TRUE`,[voucher.id]);
+  for(const voucher of vouchers)voucher.outlets=await rows(pool,`SELECT o.id,o.code,(SELECT JSON_UNQUOTE(JSON_EXTRACT(a.detail,'$.previous')) FROM audit_events a WHERE a.action='branch.short_code' AND a.entity_id=o.id ORDER BY CHAR_LENGTH(JSON_UNQUOTE(JSON_EXTRACT(a.detail,'$.previous'))) DESC LIMIT 1) legacy_code,(SELECT JSON_UNQUOTE(JSON_EXTRACT(a.detail,'$.previous')) FROM audit_events a WHERE a.action='branch.short_code' AND a.entity_id=o.id AND CHAR_LENGTH(JSON_UNQUOTE(JSON_EXTRACT(a.detail,'$.previous')))=4 LIMIT 1) numeric_code,o.name,o.address,o.opens_at,o.closes_at,o.latitude,o.longitude,p.name AS partner_name FROM voucher_outlets vo JOIN outlets o ON o.id=vo.outlet_id JOIN partners p ON p.id=o.partner_id WHERE vo.voucher_id=? AND o.active=TRUE`,[voucher.id]);
   res.json(vouchers);
  });
  router.get('/redemptions',async(_req,res)=>{

@@ -21,7 +21,7 @@ export async function outletAccess(db:Database,actor:Actor,id:string,lock=false)
  const [outlet]=await rows(db,`SELECT * FROM outlets WHERE archived=0 AND id=?${lock?' FOR UPDATE':''}`,[id]);
  if(!outlet)throw new HttpError(404,'not_found','Branch not found.');return outlet;
 }
-function recent(actor:Actor){if(Date.now()-new Date(actor.authenticated_at).getTime()>15*60000)throw new HttpError(403,'reauthenticate','Sign in again before changing a branch PIN or SMS contact.');}
+function recent(actor:Actor){if(Date.now()-new Date(actor.authenticated_at).getTime()>15*60000)throw new HttpError(403,'reauthenticate','For security, branch PIN and SMS contact changes require signing in within the last 15 minutes. Please sign in again.');}
 export function outletRouter(pool:Pool){
  const router=Router();router.use(businessRouter(pool));
  router.get('/managed-outlets',async(_req,res)=>{

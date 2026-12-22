@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState} from 'react';
 import {QrCode,Keyboard,LocateFixed,MapPin} from 'lucide-react';
-export type Branch={legacy_code?:string;id:string;code:string;name:string;address:string;partner_name:string;latitude?:number|string|null;longitude?:number|string|null};
+export type Branch={legacy_code?:string;numeric_code?:string;id:string;code:string;name:string;address:string;partner_name:string;latitude?:number|string|null;longitude?:number|string|null};
 export function distanceKm(a:{latitude:number;longitude:number},b:{latitude:number;longitude:number}){const rad=(n:number)=>n*Math.PI/180;const dLat=rad(b.latitude-a.latitude),dLon=rad(b.longitude-a.longitude);const h=Math.sin(dLat/2)**2+Math.cos(rad(a.latitude))*Math.cos(rad(b.latitude))*Math.sin(dLon/2)**2;return 6371*2*Math.atan2(Math.sqrt(h),Math.sqrt(Math.max(0,1-h)))}
 export function branchCode(value:string,origin:string){try{const url=new URL(value,origin);if(url.origin!==origin||url.search||url.hash)return null;const match=url.pathname.match(/^\/r\/([A-Za-z0-9_-]{3,64})$/);return match?.[1]??null}catch{return null}}
 export function BranchPicker({branches,value,onChange}:{branches:Branch[];value:string;onChange:(id:string)=>void}){
@@ -10,7 +10,7 @@ export function BranchPicker({branches,value,onChange}:{branches:Branch[];value:
  const video=useRef<HTMLVideoElement>(null),stream=useRef<MediaStream|null>(null),generation=useRef(0),timer=useRef<ReturnType<typeof setTimeout>|null>(null),mounted=useRef(true);
  function stop(){generation.current++;stream.current?.getTracks().forEach(t=>t.stop());stream.current=null;if(timer.current)clearTimeout(timer.current);if(video.current)video.current.srcObject=null;setRunning(false)}
  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;generation.current++;stream.current?.getTracks().forEach(t=>t.stop());if(timer.current)clearTimeout(timer.current)}},[]);
- function choose(code:string){const branch=branches.find(b=>[b.code,b.legacy_code].some(c=>c?.toUpperCase()===(branchCode(code,location.origin)??code).toUpperCase()));if(!branch){setStatus('This branch is not eligible for this voucher. Choose an eligible branch below.');return false;}stop();setBrowsing(false);setSearch('');onChange(branch.id);setStatus(`Selected ${branch.partner_name} · ${branch.name}. Confirm the address before continuing.`);return true}
+ function choose(code:string){const branch=branches.find(b=>[b.code,b.legacy_code,b.numeric_code].some(c=>c?.toUpperCase()===(branchCode(code,location.origin)??code).toUpperCase()));if(!branch){setStatus('This branch is not eligible for this voucher. Choose an eligible branch below.');return false;}stop();setBrowsing(false);setSearch('');onChange(branch.id);setStatus(`Selected ${branch.partner_name} · ${branch.name}. Confirm the address before continuing.`);return true}
  async function scan(){
   const Detector=(window as any).BarcodeDetector;if(!Detector||!navigator.mediaDevices?.getUserMedia){setShowCode(true);setStatus('Camera scanning is unavailable here. Use your phone camera to open the QR link, or enter the branch code below.');return;}
   stop();const current=++generation.current;setRunning(true);setStatus('Point the camera at the branch QR code.');
@@ -22,7 +22,7 @@ export function BranchPicker({branches,value,onChange}:{branches:Branch[];value:
  const selected=branches.find(b=>b.id===value);
  const terms=search.trim().toLowerCase().split(/\s+/);
  const filtered=branches.filter(branch=>{
-  const text=[branch.partner_name,branch.name,branch.address,branch.code,branch.legacy_code].join(' ').toLowerCase();
+  const text=[branch.partner_name,branch.name,branch.address,branch.code,branch.legacy_code,branch.numeric_code].join(' ').toLowerCase();
   return terms.every(term=>text.includes(term));
  });
  const distance=(b:Branch)=>position&&b.latitude!==null&&b.latitude!==undefined&&b.longitude!==null&&b.longitude!==undefined?distanceKm(position,{latitude:Number(b.latitude),longitude:Number(b.longitude)}):Infinity;
