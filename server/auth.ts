@@ -12,6 +12,25 @@ import {hash,otpHash,limit,audit} from './security.js';
 import {normalizePhone,otpMatches} from './contacts.js';
 export type Identity={id:string;role:string;name:string;email:string;csrf:string};
 
+// Invoice data alone cannot grant access. Only a unique, staff-issued
+// customer record can bootstrap phone sign-in. Never replace a verified phone.
+async function phoneAccount(db:import('./sql.js').Database,phone:string){
+ const [verified]=await rows(db,"SELECT u.id FROM contacts c JOIN users u ON u.id=c.user_id WHERE c.kind='phone' AND c.value=? AND u.role<>'admin'",[phone]);
+ if(verified)return {id:verified.id,verified:true};
+ const matches=await rows(db,`SELECT DISTINCT u.id FROM invoice_requests i
+  JOIN vouchers v ON v.request_id=i.id AND v.source='manual'
+  JOIN users u ON u.id=v.user_id AND u.role='customer' AND u.email=i.email_key
+  WHERE i.phone_unverified=? AND EXISTS(SELECT 1 FROM audit_events a
+   WHERE a.entity_id=v.id AND a.action='customer.voucher_issued' AND a.actor_id IS NOT NULL)
+  LIMIT 2`,[phone]);
+ if(matches.length!==1)return null;
+ const id=matches[0].id;
+ const other=await rows(db,`SELECT 1 FROM contacts WHERE user_id=? AND kind='phone'
+  UNION ALL SELECT 1 FROM vouchers v JOIN invoice_requests i ON i.id=v.request_id
+   WHERE v.user_id=? AND (v.source='upmind' OR (i.phone_unverified<>'' AND i.phone_unverified<>?)) LIMIT 1`,[id,id,phone]);
+ return other.length?null:{id,verified:false};
+}
+
 async function createSession(db:import('./sql.js').Database,req:Request,userId:string,channel:'email'|'phone'|'local_admin',otpOnly=false,superUser=false,staff=false){
    if(req.cookies.campaign_test_session)await db.execute('DELETE FROM sessions WHERE token_hash=?',[hash(req.cookies.campaign_test_session)]);
    // The prefix is included in the stored hash so it cannot be stripped.
@@ -58,18 +77,21 @@ export function authRouter(pool:Pool){
   await limit(pool,`otp:ip:${res.locals.ip}`,10,600);await limit(pool,`otp:contact:${contact}`,1,60);
   const id=randomUUID(),code=String(randomInt(100000,1000000));
   await transaction(pool,async db=>{
-   let invitationId:string|null=null;let allowed=false;
+   let invitationId:string|null=null;let allowed=false,scope:string=id;
    if(input.invitationToken&&channel==='email'){
     const [invite]=await rows(db,"SELECT * FROM partner_invitations WHERE token_hash=? AND email=? AND state='pending' AND expires_at>UTC_TIMESTAMP(3)",[hash(input.invitationToken),contact]);
     const [existing]=await rows(db,'SELECT role FROM users WHERE email=?',[contact]);
     if(invite&&(!existing||existing.role==='partner')){invitationId=invite.id;allowed=true;}
    }else if(!input.invitationToken){
-    const users=channel==='email'
-     ?await rows(db,"SELECT u.id FROM users u WHERE email=? AND (role<>'admin' OR ?=1 OR EXISTS(SELECT 1 FROM admin_mfa WHERE user_id=u.id))",[contact,Number(testAdminOtpOnly(contact))])
-     :await rows(db,"SELECT u.id FROM users u JOIN contacts c ON c.user_id=u.id WHERE c.kind='phone' AND c.value=? AND u.role<>'admin'",[contact]);
-    allowed=users.length>0&&contact!==owner;
+    if(channel==='phone'){
+     const account=await phoneAccount(db,contact);
+     if(account){allowed=true;scope=id+':'+account.id+':'+account.verified}
+    }else{
+     const users=await rows(db,"SELECT u.id FROM users u WHERE email=? AND (role<>'admin' OR ?=1 OR EXISTS(SELECT 1 FROM admin_mfa WHERE user_id=u.id))",[contact,Number(testAdminOtpOnly(contact))]);
+     allowed=users.length>0&&contact!==owner;
+    }
    }
-   if(allowed){await db.execute('INSERT INTO otp_challenges (id,email,digest,expires_at,channel,invitation_id) VALUES (?,?,?,DATE_ADD(UTC_TIMESTAMP(3),INTERVAL 5 MINUTE),?,?)',[id,contact,otpHash(id,code),channel,invitationId]);await enqueueMessage(db,`otp:${id}`,channel==='email'?'email':'sms',{to:contact,template:'login_otp',code});}
+   if(allowed){await db.execute('INSERT INTO otp_challenges (id,email,digest,expires_at,channel,invitation_id) VALUES (?,?,?,DATE_ADD(UTC_TIMESTAMP(3),INTERVAL 5 MINUTE),?,?)',[id,contact,otpHash(scope,code),channel,invitationId]);await enqueueMessage(db,`otp:${id}`,channel==='email'?'email':'sms',{to:contact,template:'login_otp',code});}
   });
   res.json({status:'accepted',challengeId:id,...(testAdminOtpOnly(contact)?{testOtpOnly:true}:{}),message:'If the account is eligible, a code will be sent.'});
  });
@@ -81,7 +103,16 @@ export function authRouter(pool:Pool){
    if(!otp||otp.consumed_at||new Date(otp.expires_at).getTime()<=Date.now()||otp.attempts>=5)return null;
    await db.execute('UPDATE otp_challenges SET attempts=attempts+1 WHERE id=?',[otp.id]);
    if(otp.email===owner)return null;
-   if(!otpMatches(otp.id,body.code,otp.digest))return null;
+   const phone=otp.channel==='phone'?await phoneAccount(db,otp.email):null;
+   if(otp.channel==='phone'&&!phone)return null;
+   const scope=phone?otp.id+':'+phone.id+':'+phone.verified:otp.id;
+   if(!otpMatches(scope,body.code,otp.digest))return null;
+   if(phone&&!phone.verified){
+    await rows(db,"SELECT id FROM users WHERE id=? AND role='customer' FOR UPDATE",[phone.id]);
+    if((await rows(db,"SELECT id FROM contacts WHERE kind='phone' AND (user_id=? OR value=?) FOR UPDATE",[phone.id,otp.email])).length)return null;
+    await db.execute("INSERT INTO contacts(id,user_id,kind,value,verified_at) VALUES (?,?,'phone',?,UTC_TIMESTAMP(3))",[randomUUID(),phone.id,otp.email]);
+    await audit(db,phone.id,'contact.phone_verified',otp.id,{method:'manual_customer_otp'});
+   }
    if(otp.invitation_id){
     const [invite]=await rows(db,"SELECT * FROM partner_invitations WHERE id=? AND state='pending' AND expires_at>UTC_TIMESTAMP(3) FOR UPDATE",[otp.invitation_id]);
     if(!invite||invite.email!==otp.email||otp.channel!=='email')return null;
@@ -98,7 +129,7 @@ export function authRouter(pool:Pool){
    const [user]=otp.channel==='phone'
     ?await rows(db,"SELECT u.* FROM users u JOIN contacts c ON c.user_id=u.id WHERE c.kind='phone' AND c.value=? AND u.role<>'admin'",[otp.email])
     :await rows(db,'SELECT * FROM users WHERE email=?',[otp.email]);
-   if(!user)return null;
+   if(!user||phone&&user.id!==phone.id)return null;
    const otpOnly=user.role==='admin'&&otp.channel==='email'&&testAdminOtpOnly(user.email);
    if(otpOnly)await audit(db,user.id,'admin.test_email_otp',user.id);
    if(user.email===owner)return null;

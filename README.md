@@ -27,7 +27,7 @@ Run owner setup once. It generates a reusable password for abdullah.alarif@hosti
 
 Sign in again after deployment to obtain a password-authenticated session. Under Settings → Add Users, password administrators can list users, create administrators and reset passwords. Resetting a password signs that user out everywhere. Only the owner can change the owner password. Legacy verification-code accounts keep their sign-in method. Existing passwords are never displayed.
 
-Customers → Add customer accepts a new paid invoice and a new or existing customer email. Verify payment, campaign eligibility, and recipient details manually before issuing. Select a campaign to issue a voucher. The confirmation popup displays the code and a copy button. Email and SMS are queued independently in the issuance transaction. For BulkSMSBD 1032, confirm approval of the outbound IP before retrying the existing SMS from Deliveries. Check Deliveries for the outcome. The supplied mobile is an invoice contact until verified separately. Manual issuance does not contact Upmind. Enforce any refund restrictions in billing separately.
+Customers → Add customer accepts a new paid invoice and a new or existing customer email. Verify payment, campaign eligibility, and recipient details manually before issuing. Select a campaign to issue a voucher. The confirmation popup displays the code and a copy button. Email and SMS are queued independently in the issuance transaction. For BulkSMSBD 1032, confirm approval of the outbound IP before retrying the existing SMS from Deliveries. Check Deliveries for the outcome. A unique manually entered mobile can receive a first sign-in SMS. The correct OTP verifies it. Upmind accounts, conflicting numbers and ambiguous records require email sign-in and separate phone verification. Existing verified contacts take priority. Manual issuance does not contact Upmind. Enforce any refund restrictions in billing separately.
 
 ### Optional external tests
 
@@ -48,7 +48,7 @@ Enter comma-separated approved addresses or Bangladesh mobile numbers in the cor
 
 Use the full mailbox as SMTP username, a separate sender name, and port 587 STARTTLS or 465 TLS. Test SMTP connection verifies authentication. Send test email queues a real message to an approved destination. For BulkSMSBD use sender Hosting.com, endpoint https://bulksmsbd.net/api/smsapi and a freshly rotated API key. Check SMS balance uses HTTPS POST. No HTTP fallback. Local sample buttons always use fictional recipients.
 
-The server polls every five seconds and checks reminders once per minute. Deliveries → Process pending deliveries runs a bounded pass on due jobs. Provider acceptance does not prove inbox receipt. Inspect errors before retrying. A network interruption can cause duplicate submissions. Old local jobs stay local. Request a fresh OTP or resend invitations through Team access. The inbox command also processes due jobs, so keep its configuration consistent with the worker.
+Deliveries refreshes every five seconds while visible. SMS submitted indicates gateway acceptance. For an accepted test SMS, open the row and select Confirm test SMS received only after checking the phone. This records an administrator confirmation. The server polls every five seconds and checks reminders once per minute. Deliveries → Process pending deliveries runs a bounded pass on due jobs. Provider acceptance does not prove inbox receipt. Inspect errors before retrying. A network interruption can cause duplicate submissions. Old local jobs stay local. Request a fresh OTP or resend invitations through Team access. The inbox command also processes due jobs, so keep its configuration consistent with the worker.
 
 
 ## Current local preview
@@ -115,7 +115,7 @@ This is a development milestone, not the full roadmap or a production-ready rele
 
 ## Phone sign-in, partner invitations and campaign editing
 
-Customers and partners can open **Phone sign-in settings** after signing in by email. Verify the number using the local Test inbox (`npm run inbox`), then choose **Verified phone number** on the sign-in screen. Binding requires an email-authenticated session from the last 15 minutes. Ownership conflicts are held for review and never overwrite another account's contact.
+Customers and partners can open **Phone sign-in settings** after signing in by email. Verify the number using the local Test inbox (`npm run inbox`), then choose **Mobile number** on the sign-in screen. Binding requires an email-authenticated session from the last 15 minutes. Ownership conflicts are held for review and never overwrite another account's contact.
 
 Administrators can use **Partners → Invite a partner team member** to assign specific branches. The local inbox contains the invitation link; the recipient must verify the invited email before access is granted. Revoking an invitation blocks acceptance. Removing branch access revokes the user's sessions and pending invitations that could restore that access.
 

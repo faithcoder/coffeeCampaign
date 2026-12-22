@@ -161,7 +161,7 @@ export function Records({page,api,create,changed}:{page:string,api:Api,create:bo
    <label>Customer name (optional)<input name="name" maxLength={120}/></label>
    <label>Email<input type="email" name="email" maxLength={254} required/></label>
    <label>Mobile number<input name="phone" type="tel" required placeholder="01712345678" maxLength={30}/></label>
-   <small>Phone sign-in requires separate verification.</small>
+   <small>Eligible customers verify their mobile number with a code on first sign-in.</small>
    <label>Invoice number<input name="invoiceNumber" minLength={3} maxLength={64} required placeholder="A-INV-123456"/></label>
    <label>Campaign<select required name="campaignId"><option value="">Choose an active campaign</option>{options.map(o=><option key={o.id} value={o.id}>{o.name} · {money(o.face_poisha)} · {o.validity_days} days</option>)}</select></label>
    {!options.length&&<p role="alert">Activate a campaign with a participating branch first.</p>}

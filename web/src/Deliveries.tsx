@@ -3,14 +3,21 @@ import {Status} from './AdminShared';
 import {useEffect,useState} from 'react';
 
 type Api=(path:string,body?:unknown)=>Promise<any>;
-type Job={recipient?:string,subject:string,transport:string,id:string,kind:string,state:string,attempts:number,next_run:string,lease_until:string,
+type Job={confirmed?:boolean,recipient?:string,subject:string,transport:string,id:string,kind:string,state:string,attempts:number,next_run:string,lease_until:string,
  created_at:string,last_error:string|null,reference:string|null,refund_sync:string|null};
 type Attempt={attempt_no:number,started_at:string,outcome:string,http_status:number|null,retry_at:string|null};
 const date=(value:string)=>new Date(value).toLocaleString();
 
+function label(job:Job){
+ if(job.confirmed)return 'receipt_confirmed';
+ if(job.state!=='delivered')return job.state;
+ if(job.transport==='Local')return 'local_inbox';
+ return job.kind==='sms'?'sms_submitted':'provider_accepted';
+}
 function Delivery({job,api,refresh}:{job:Job,api:Api,refresh:()=>void}){
  const [history,setHistory]=useState<Attempt[]|null>(null);
  const [reason,setReason]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false);
+ useEffect(()=>setHistory(null),[job.attempts,job.state]);
  async function request(resend=false){
   setBusy(true);setError('');
   try{
@@ -20,9 +27,17 @@ function Delivery({job,api,refresh}:{job:Job,api:Api,refresh:()=>void}){
   }catch(e){setError((e as Error).message)}finally{setBusy(false)}
  }
  return <article className="history wrap">
-  <strong>{job.kind==='upmind'?'Upmind':job.kind.toUpperCase()} · {job.state==='delivered'&&job.transport!=='Local'?'Provider accepted':job.state}</strong>
+  <strong>{job.kind==='upmind'?'Upmind':job.kind.toUpperCase()} · <Status value={label(job)}/></strong>
   <p>{job.transport} · {job.recipient} · {job.subject}</p>
   <p>{job.reference??job.id}</p>
+  {job.confirmed&&<p>Receipt confirmed manually by an administrator.</p>}
+  {!job.confirmed&&job.transport==='BulkSMSBD'&&job.state==='delivered'&&job.subject.endsWith('delivery test')&&
+   <button disabled={busy} onClick={async()=>{
+    if(!window.confirm('Did you receive this specific test SMS on the phone?'))return;
+    setBusy(true);
+    try{await api('/admin/deliveries/'+job.id+'/confirm-receipt',{});refresh()}
+    catch(e){setError((e as Error).message)}finally{setBusy(false)}
+   }}>Confirm test SMS received</button>}
   <p>{date(job.created_at)} · {job.attempts} of 8 attempts</p>
   {job.state==='pending'&&<p>Next run {date(job.next_run)}</p>}
   {job.state==='leased'&&<p>Lease ends {date(job.lease_until)}</p>}
@@ -46,24 +61,36 @@ export function Deliveries({api}:{api:Api}){
  const [open,setOpen]=useState<Job|null>(null);
  const [message,setMessage]=useState('');
  useEffect(()=>{
-  let active=true;
-  setData(null);
-  api(`/admin/deliveries?state=${state}&page=${page}`).then(result=>{if(active)setData(result)})
-   .catch(e=>{if(active)setMessage(e.message)});
-  return ()=>{active=false};
- },[api,state,page,revision]);
+  let active=true,running=false;
+  async function poll(){
+   if(running||document.hidden)return;
+   running=true;
+   try{
+    const result=await api('/admin/deliveries?state='+state+'&page='+page);
+    if(!active)return;
+    setData(result);
+    if(open){
+     const status=result.jobs.find((item:Job)=>item.id===open.id)??await api('/admin/deliveries/'+open.id+'/status');
+     if(active)setOpen(old=>old?.id===open.id?{...old,...status}:old);
+    }
+   }catch(e){if(active)setMessage((e as Error).message)}finally{running=false}
+  }
+  void poll();
+  const timer=setInterval(poll,5000);
+  return ()=>{active=false;clearInterval(timer)};
+ },[api,state,page,revision,open?.id]);
  function refresh(message=''){setMessage(message);setRevision(n=>n+1)}
  return <>
-  <p>External submission confirms provider acceptance only. Callback delivery alone cannot confirm a refund restriction.</p>
+  <p>Refreshes every 5 seconds. SMS submitted means BulkSMSBD accepted the message. Confirm test receipt after checking your phone. Callback delivery alone cannot confirm a refund restriction.</p>
   <label>Delivery status<select value={state} onChange={e=>{setPage(1);setState(e.target.value);setMessage('')}}>
-   {['all','failed','pending','leased','delivered'].map(value=><option key={value}>{value}</option>)}
+   {['all','failed','pending','leased','delivered'].map(value=><option key={value} value={value}>{value==='delivered'?'Completed':value}</option>)}
   </select></label>
   <button onClick={async()=>{setMessage('Processing…');try{const result=await api('/admin/deliveries/process',{});refresh('Processed '+result.processed+' due deliveries.')}catch(e){setMessage((e as Error).message)}}}>Process pending deliveries</button>
   <button className="quiet" onClick={()=>refresh()}>Refresh deliveries</button>
   <p role="status">{message||(!data?'Loading…':!data.jobs.length?'No matching deliveries.':'')}</p>
   <AdminTable title="Deliveries" rows={data?.jobs??[]} loading={!data} columns={['Channel','Recipient','Subject','Created','Attempts','Status'].map(label=>({label}))}
-   cells={job=>[job.kind==='upmind'?'Upmind':job.kind.toUpperCase()+' · '+job.transport,job.recipient??'—',job.subject,date(job.created_at),job.attempts+' of 8',<Status value={job.state==='delivered'&&job.transport!=='Local'?'provider_accepted':job.state}/>]} select={setOpen}/>
-  {open&&<Modal title="Delivery details" close={()=>setOpen(null)}><Delivery job={open} api={api} refresh={()=>{setOpen(null);refresh('Delivery queued.')}}/></Modal>}
+   cells={job=>[job.kind==='upmind'?'Upmind':job.kind.toUpperCase()+' · '+job.transport,job.recipient??'—',job.subject,date(job.created_at),job.attempts+' of 8',<Status value={label(job)}/>]} select={setOpen}/>
+  {open&&<Modal title="Delivery details" close={()=>setOpen(null)}><Delivery job={open} api={api} refresh={()=>{setOpen(null);refresh('Delivery updated.')}}/></Modal>}
   <button disabled={page===1} onClick={()=>setPage(page-1)}>Previous</button>
   <span> Page {page} </span>
   <button disabled={!data?.more} onClick={()=>setPage(page+1)}>Next</button>

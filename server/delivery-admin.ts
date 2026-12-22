@@ -18,7 +18,26 @@ export function deliveryAdminRouter(pool:Pool){
    WHERE (?='all' OR d.state=?)
    ORDER BY FIELD(d.state,'failed','leased','pending','delivered'),d.created_at DESC,d.id
    LIMIT 21 OFFSET ${(page-1)*20}`,[state,state]);
-  res.json({jobs:jobs.slice(0,20).map(({payload,...job})=>({...job,recipient:payload.to,subject:job.kind==='upmind'?'Callback':subject(payload),transport:payload.transport||'Local'})),more:jobs.length>20});
+  res.json({jobs:jobs.slice(0,20).map(({payload,...job})=>({...job,confirmed:!!payload.receiptConfirmed,recipient:payload.to,subject:job.kind==='upmind'?'Callback':subject(payload),transport:payload.transport||'Local'})),more:jobs.length>20});
+ });
+ router.post('/deliveries/:id/confirm-receipt',async(req,res)=>{
+  const id=z.uuid().parse(req.params.id);
+  if(!res.locals.user.staffAccess)throw new HttpError(403,'staff_required','Sign in with an administrator password.');
+  await transaction(pool,async db=>{
+   const [job]=await rows(db,"SELECT payload FROM delivery_outbox WHERE id=? AND kind='sms' AND state='delivered' FOR UPDATE",[id]);
+   if(job?.payload.transport!=='BulkSMSBD'||job.payload.template!=='delivery_test')
+    throw new HttpError(409,'invalid_state','Select an accepted test SMS.');
+   if(job.payload.receiptConfirmed)return;
+   await db.execute('UPDATE delivery_outbox SET payload=? WHERE id=?',[JSON.stringify({...job.payload,receiptConfirmed:true}),id]);
+   await audit(db,res.locals.user.id,'sms.receipt_confirmed',id);
+  });
+  res.json({confirmed:true});
+ });
+ router.get('/deliveries/:id/status',async(req,res)=>{
+  const [job]=await rows(pool,'SELECT state,attempts,next_run,lease_until,last_error,payload FROM delivery_outbox WHERE id=?',[z.uuid().parse(req.params.id)]);
+  if(!job)throw new HttpError(404,'missing','Delivery unavailable.');
+  const {payload,...status}=job;
+  res.json({...status,confirmed:!!payload.receiptConfirmed});
  });
  router.post('/deliveries/process',async(_req,res)=>{
   await limit(pool,'manual-worker:'+res.locals.user.id,12,60);
