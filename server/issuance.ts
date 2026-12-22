@@ -11,12 +11,12 @@ function loginUrl(){
  return (process.env.APP_URL??'http://localhost:5173').replace(/\/+$/,'')+'/dashboard';
 }
 
-function readyEmail(to:string,invoiceNumber:string,code:string,offer:string,expires:Date){
+export function readyEmail(to:string,invoiceNumber:string,code:string,offer:string,expires:Date){
  const expiry=new Intl.DateTimeFormat('en-GB',{dateStyle:'long',timeStyle:'short',timeZone:'Asia/Dhaka'}).format(expires);
  const url=loginUrl();
  const subject='Your hosting.com Coffee & Food voucher is ready';
  const message=[
-  subject,offer,'Coupon code: '+code,'Valid until '+expiry+' (Bangladesh time).',
+  subject,offer,'Invoice: '+invoiceNumber,'Coupon code: '+code,'Valid until '+expiry+' (Bangladesh time).',
   'Sign in at '+url+' with '+to+'. We’ll email you a separate one-time login code.',
   'Choose an eligible outlet or scan its QR code at the counter. You can use this voucher once.'
  ].join('\n\n');

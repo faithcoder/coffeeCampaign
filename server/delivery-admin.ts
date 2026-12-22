@@ -33,10 +33,12 @@ export function deliveryAdminRouter(pool:Pool){
   const id=z.uuid().parse(req.params.id);
   const {reason}=z.object({reason:z.string().trim().min(3).max(255)}).strict().parse(req.body);
   await transaction(pool,async db=>{
-   const [job]=await rows(db,"SELECT state,kind,attempts,delivery_key FROM delivery_outbox WHERE id=? FOR UPDATE",[id]);
-   if(!job||job.state!=='failed'||/^(otp|bind|outlet-phone|invitation|invite-resend):/.test(job.delivery_key))
+   const [job]=await rows(db,"SELECT state,kind,attempts,delivery_key,last_error FROM delivery_outbox WHERE id=? FOR UPDATE",[id]);
+   const blocked=job?.kind==='sms'&&job.state==='pending'&&job.delivery_key.startsWith('manual-voucher:')&&job.last_error?.startsWith('BulkSMSBD 1032');
+   if(!job||(!blocked&&job.state!=='failed')||/^(otp|bind|outlet-phone|invitation|invite-resend):/.test(job.delivery_key))
     throw new HttpError(409,'invalid_state','Retry failed messages only. Request fresh codes or resend from Team access.');
-   await db.execute("UPDATE delivery_outbox SET state='pending',attempts=0,last_error=NULL,next_run=UTC_TIMESTAMP(3) WHERE id=?",[id]);
+   if(blocked)await db.execute("UPDATE delivery_outbox SET last_error=NULL,next_run=UTC_TIMESTAMP(3) WHERE id=?",[id]);
+   else await db.execute("UPDATE delivery_outbox SET state='pending',attempts=0,last_error=NULL,next_run=UTC_TIMESTAMP(3) WHERE id=?",[id]);
    await audit(db,res.locals.user.id,'delivery.resend',id,{reason,previousAttempts:job.attempts});
   });
   res.status(202).json({state:'pending'});

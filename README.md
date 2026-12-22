@@ -27,7 +27,7 @@ Run owner setup once. It generates a reusable password for abdullah.alarif@hosti
 
 Sign in again after deployment to obtain a password-authenticated session. Under Settings → Add Users, password administrators can list users, create administrators and reset passwords. Resetting a password signs that user out everywhere. Only the owner can change the owner password. Legacy verification-code accounts keep their sign-in method. Existing passwords are never displayed.
 
-Customers → Add customer accepts a new paid invoice and a new or existing customer email. Verify payment, campaign eligibility, and recipient details manually before issuing. Select a campaign and optionally send the voucher by SMS. The application reserves the invoice number, generates the voucher and queues the requested SMS together. Check Deliveries for the outcome. The supplied mobile is an invoice contact until verified separately. Manual issuance does not contact Upmind. Enforce any refund restrictions in billing separately.
+Customers → Add customer accepts a new paid invoice and a new or existing customer email. Verify payment, campaign eligibility, and recipient details manually before issuing. Select a campaign to issue a voucher. The confirmation popup displays the code and a copy button. Email and SMS are queued independently in the issuance transaction. For BulkSMSBD 1032, confirm approval of the outbound IP before retrying the existing SMS from Deliveries. Check Deliveries for the outcome. The supplied mobile is an invoice contact until verified separately. Manual issuance does not contact Upmind. Enforce any refund restrictions in billing separately.
 
 ### Optional external tests
 

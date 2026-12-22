@@ -44,6 +44,8 @@ export function Records({page,api,create,changed}:{page:string,api:Api,create:bo
  const [editing,setEditing]=useState<string|null|undefined>(create?null:undefined);
  const [open,setOpen]=useState(''),[reason,setReason]=useState(''),[q,setQ]=useState(''),[status,setStatus]=useState(''),[num,setNum]=useState(1);
  const [revision,setRevision]=useState(0);
+ const [issued,setIssued]=useState<{code:string;email:string;phone:string;invoice:string;expires:string;emailDelivery:string;delivery:string}>();
+ const [copied,setCopied]=useState('');
  const [adding,setAdding]=useState(false);
  const [grant,setGrant]=useState(false),[options,setOptions]=useState<Row[]>([]);
  const [partnerId,setPartnerId]=useState(''),[from,setFrom]=useState(''),[to,setTo]=useState('');
@@ -133,6 +135,17 @@ export function Records({page,api,create,changed}:{page:string,api:Api,create:bo
  {partnerNotice&&<p role="status">{partnerNotice}</p>}
  {setup&&<PartnerSetup api={api} branch={tab==='Branches'} defaultPartner={newPartner} close={()=>setSetup(false)} onCreated={(message,id)=>{if(id)setNewPartner(id);setSetup(false);setPartnerNotice(message);load();changed()}}/>}</>}
  {tab==='Branches'&&page==='Partners'?<PartnerBranches api={api} revision={revision} add={()=>setSetup(true)}/>:tab==='Team access'&&page==='Partners'?<div className="panel padded"><PartnerInvitations api={api}/></div>:<>
+ {page==='Customers'&&issued&&<Modal title="Voucher issued" close={()=>setIssued(undefined)}>
+  <div className="summary wrap">
+   <p>Voucher code</p>
+   <strong style={{fontSize:'1.75rem',letterSpacing:2,userSelect:'all'}}>{issued.code}</strong>
+   <button type="button" className="quiet" onClick={async()=>{try{await navigator.clipboard.writeText(issued.code);setCopied('Code copied.')}catch{setCopied('Select the code above to copy it manually.')}}}>Copy code</button>
+   <span role="status">{copied}</span>
+  </div>
+  <Facts items={[[ 'Invoice',issued.invoice],['Expires',date(issued.expires,true)],['Email',issued.email+' · '+issued.emailDelivery],['SMS',issued.phone+' · '+issued.delivery]]}/>
+  <p>Check Deliveries for the latest status of each message.</p>
+  <button onClick={()=>setIssued(undefined)}>Done</button>
+ </Modal>}
  {page==='Customers'&&adding&&<Modal title="Add customer" busy={busy} close={()=>{setAdding(false);setError('')}}>
   <p>Use a new paid invoice. An existing customer with the same email will receive the voucher in their account.</p>
   <form onSubmit={async e=>{
@@ -140,8 +153,8 @@ export function Records({page,api,create,changed}:{page:string,api:Api,create:bo
    const form=new FormData(e.currentTarget);
    setBusy(true);setError('');
    try{
-    const result=await api('/admin/customers',{...Object.fromEntries(form),confirmed:form.has('confirmed'),sendSms:form.has('sendSms')});
-    setNote('Voucher '+result.code+' issued for '+form.get('email')+' · Invoice '+form.get('invoiceNumber')+' · '+result.delivery+'.');
+    const result=await api('/admin/customers',{...Object.fromEntries(form),confirmed:form.has('confirmed'),sendSms:true});
+    setCopied('');setIssued({...result,email:String(form.get('email')),phone:String(form.get('phone')),invoice:String(form.get('invoiceNumber'))});
     setAdding(false);setQ('');setNum(1);load();changed();
    }catch(e){setError((e as Error).message)}finally{setBusy(false)}
   }}>
@@ -153,9 +166,9 @@ export function Records({page,api,create,changed}:{page:string,api:Api,create:bo
    <label>Campaign<select required name="campaignId"><option value="">Choose an active campaign</option>{options.map(o=><option key={o.id} value={o.id}>{o.name} · {money(o.face_poisha)} · {o.validity_days} days</option>)}</select></label>
    {!options.length&&<p role="alert">Activate a campaign with a participating branch first.</p>}
    <label className="check"><input type="checkbox" required name="confirmed"/><span>I verified the paid invoice, campaign eligibility and recipient details.</span></label>
-   <label className="check"><input type="checkbox" name="sendSms"/><span>Send SMS with the generated voucher code, invoice number, expiry and login link</span></label>
+   <p>Issuing queues both email and SMS with the voucher code, invoice number, expiry and login link.</p>
    {error&&<p role="alert" className="error">{error}</p>}
-   <button disabled={busy||!options.length}>{busy?'Issuing…':'Add customer and generate voucher'}</button>
+   <button disabled={busy||!options.length}>{busy?'Issuing…':'Issue voucher and notify customer'}</button>
   </form>
  </Modal>}
  {grant&&<Modal title="Issue Test voucher" busy={busy} close={()=>setGrant(false)}>

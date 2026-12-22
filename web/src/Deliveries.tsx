@@ -31,7 +31,8 @@ function Delivery({job,api,refresh}:{job:Job,api:Api,refresh:()=>void}){
   <button className="quiet" disabled={busy} aria-expanded={!!history} onClick={()=>request()}>{history?'Hide attempts':'View attempts'}</button>
   {history&&(history.length?<ol>{history.map((a,i)=><li key={i}>{date(a.started_at)} · Attempt {a.attempt_no} · {a.outcome}
    {a.http_status&&' HTTP '+a.http_status}{a.retry_at&&' · Retry '+date(a.retry_at)}</li>)}</ol>:<p>No recorded attempts.</p>)}
-  {job.state==='failed'&&!/login otp|verify phone|verify shop phone|partner invitation/i.test(job.subject)&&<>
+  {job.last_error?.startsWith('BulkSMSBD 1032')&&<p>Ask BulkSMSBD to approve this server’s public outbound IP. Retry only after approval.</p>}
+  {(job.state==='failed'||(job.state==='pending'&&job.kind==='sms'&&job.last_error?.startsWith('BulkSMSBD 1032')&&job.subject.includes('manual voucher')))&&!/login otp|verify phone|verify shop phone|partner invitation/i.test(job.subject)&&<>
    <label>Resend reason<input maxLength={255} value={reason} onChange={e=>setReason(e.target.value)}/></label>
    <button disabled={busy||reason.trim().length<3} onClick={()=>request(true)}>Retry delivery</button>
   </>}

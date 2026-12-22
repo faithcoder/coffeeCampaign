@@ -7,7 +7,7 @@ import {audit,limit} from './security.js';
 import {normalizePhone} from './contacts.js';
 import {allowed} from './transports.js';
 import {enqueue} from './deliveries.js';
-import {invoiceSchema,issueLocked} from './issuance.js';
+import {invoiceSchema,issueLocked,readyEmail} from './issuance.js';
 import {localAdminAllowed} from './local-admin.js';
 
 const reason=z.string().trim().min(3).max(255);
@@ -29,7 +29,7 @@ export function voucherAdmin(pool:Pool){
  router.post('/customers',async(req,res)=>{
   const input=z.object({email:z.email().max(254).toLowerCase(),name:z.string().trim().max(120).default(''),
    phone:z.string().max(30).transform(normalizePhone),invoiceNumber:invoiceSchema.shape.invoiceNumber,
-   campaignId:z.uuid(),sendSms:z.boolean(),confirmed:z.literal(true)}).strict().parse(req.body);
+   campaignId:z.uuid(),sendSms:z.boolean().default(true),confirmed:z.literal(true)}).strict().parse(req.body);
   const result=await transaction(pool,async db=>{
    const {email,phone,invoiceNumber,campaignId}=input;
    const id=randomUUID();
@@ -45,6 +45,8 @@ export function voucherAdmin(pool:Pool){
    const voucher=await issueLocked(db,record,campaignId);
    if(!voucher)throw new HttpError(409,'unavailable','Choose an active campaign with an open branch.');
    const [issued]=await rows(db,'SELECT code FROM vouchers WHERE id=?',[voucher.id]);
+   await enqueue(db,'manual-email:'+voucher.id,'email',readyEmail(email,invoiceNumber,issued.code,voucher.offer,voucher.expires_at));
+   const emailDelivery=allowed('email',email)?'Queued for SMTP':'Queued for local inbox';
    const delivery=input.sendSms?(allowed('sms',phone)?'Queued for BulkSMSBD':'Queued for local inbox'):'SMS not requested';
    if(input.sendSms){
     const expiry=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Dhaka'}).format(voucher.expires_at);
@@ -53,7 +55,7 @@ export function voucherAdmin(pool:Pool){
      message:'Hosting.com invoice '+invoiceNumber+' | Voucher '+issued.code+' | Expires '+expiry+' | '+url});
    }
    await audit(db,res.locals.user.id,'customer.voucher_issued',voucher.id,{invoiceNumber,campaignId,sendSms:input.sendSms,eligibilityConfirmed:true});
-   return {code:issued.code,delivery,expires:voucher.expires_at};
+   return {code:issued.code,emailDelivery,delivery,expires:voucher.expires_at};
   },'read committed');
   res.status(201).json(result);
  });
