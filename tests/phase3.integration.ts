@@ -199,7 +199,24 @@ test('Password administrators manage staff, settings and manual vouchers',{skip:
     assert.equal(response.code,202);
    }finally{if(previous===undefined)delete process.env.TEST_UPMIND_REVIEW_ONLY;else process.env.TEST_UPMIND_REVIEW_ONLY=previous}
   }
+  const exception={...customer,customInvoice:true,invoiceNumber:'EX-'+randomUUID(),email:randomUUID()+'@example.test',phone:'01923456879'};
+  assert.equal((await h.call('/admin/customers',exception,admin)).status,422);
+  const approved={...exception,exceptionReason:'Goodwill adjustment'};
+  assert.equal((await h.call('/admin/customers',approved,regular)).status,403);
+  const special=await h.call('/admin/customers',approved,admin);
+  assert.equal(special.status,201,JSON.stringify(special.data));
+  assert.equal(special.data.invoiceNumber,'CUSTOM:'+exception.invoiceNumber.toUpperCase());
+  assert.equal((await h.call('/admin/customers',{...approved,invoiceNumber:approved.invoiceNumber.toLowerCase()},admin)).status,409);
+  const [custom]=await rows(h.db,'SELECT r.eligibility,v.source,v.id FROM invoice_requests r JOIN vouchers v ON v.request_id=r.id WHERE invoice_number=?',[special.data.invoiceNumber]);
+  assert.equal(custom.eligibility,'review');
+  assert.equal(custom.source,'manual');
+  const [log]=await rows(h.db,"SELECT detail FROM audit_events WHERE entity_id=? AND action='customer.voucher_issued'",[custom.id]);
+  assert.equal(log.detail.reason,approved.exceptionReason);
+  const notices=await rows(h.db,'SELECT payload FROM delivery_outbox WHERE delivery_key IN (?,?)',['manual-email:'+custom.id,'manual-voucher:'+custom.id]);
+  assert.equal(notices.length,2);
+  assert.ok(notices.every(n=>n.payload.message.includes(special.data.invoiceNumber)&&!n.payload.message.includes(approved.exceptionReason)));
   await payment(customer.invoiceNumber);
+  assert.equal((await h.call('/admin/customers',{...approved,invoiceNumber:customer.invoiceNumber},admin)).status,409);
   assert.equal((await h.call('/admin/customers/check-invoice',{email:customer.email,invoiceNumber:customer.invoiceNumber},admin)).status,200);
   assert.equal((await h.call('/admin/customers',{...customer,email},admin)).status,409);
   const result=await h.call('/admin/customers',customer,admin);

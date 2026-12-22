@@ -22,6 +22,17 @@ async function paidInvoice(db:import('mysql2/promise').PoolConnection,number:str
  if(record.email_key!==email)throw new HttpError(409,'email_mismatch','Invoice and customer email do not match.');
  return record;
 }
+async function customInvoiceRecord(db:import('mysql2/promise').PoolConnection,number:string,email:string){
+ const reference='CUSTOM:'+number.toUpperCase();
+ const [upmind]=await rows(db,'SELECT id FROM invoice_requests WHERE UPPER(invoice_number)=? LIMIT 1',[number.toUpperCase()]);
+ if(upmind)throw new HttpError(409,'invoice_exists','This number belongs to an Upmind invoice. Use a different custom number.');
+ const id=randomUUID();
+ await db.execute(`INSERT INTO invoice_requests(id,invoice_number,signed_email,email_key,phone_unverified,customer_name,eligibility)
+  VALUES (?,?,?,?,'','','review') ON DUPLICATE KEY UPDATE id=id`,[id,reference,email,email]);
+ const [record]=await rows(db,'SELECT * FROM invoice_requests WHERE invoice_number=? FOR UPDATE',[reference]);
+ if(record.id!==id)throw new HttpError(409,'invoice_used','This custom invoice number has already been used.');
+ return record;
+}
 export function voucherAdmin(pool:Pool){
  const router=Router();
  router.get('/issue-options',async(_req,res)=>{
@@ -44,10 +55,16 @@ export function voucherAdmin(pool:Pool){
  router.post('/customers',async(req,res)=>{
   const input=z.object({email:z.email().max(254).toLowerCase(),name:z.string().trim().max(120).default(''),
    phone:z.string().max(30).transform(normalizePhone),invoiceNumber:invoiceSchema.shape.invoiceNumber,
+   exceptionReason:reason.optional(),customInvoice:z.boolean().default(false),
    campaignId:z.uuid(),sendSms:z.boolean().default(true),confirmed:z.literal(true)}).strict().parse(req.body);
   const result=await transaction(pool,async db=>{
-   const {email,phone,invoiceNumber,campaignId}=input;
-   const record=await paidInvoice(db,invoiceNumber,email);
+   const {email,phone,campaignId,customInvoice}=input;
+   if(customInvoice){
+    if(!res.locals.user.staffAccess)throw new HttpError(403,'staff_only','Sign in with an administrator password to issue an exception.');
+    if(!input.exceptionReason||input.invoiceNumber.length>57)throw new HttpError(422,'invalid_exception','Enter a reason and a custom number of up to 57 characters.');
+   }
+   const record=customInvoice?await customInvoiceRecord(db,input.invoiceNumber,email):await paidInvoice(db,input.invoiceNumber,email);
+   const invoiceNumber=record.invoice_number;
    await db.execute('UPDATE invoice_requests SET phone_unverified=?,customer_name=? WHERE id=?',[phone,input.name||record.customer_name,record.id]);
    await db.execute("INSERT INTO users(id,email,name,role) VALUES (?,?,?,'customer') ON DUPLICATE KEY UPDATE id=id",[randomUUID(),email,input.name||'Customer']);
    const [user]=await rows(db,'SELECT id,role FROM users WHERE email=? FOR UPDATE',[email]);
@@ -67,8 +84,8 @@ export function voucherAdmin(pool:Pool){
      message:'Hosting.com invoice '+invoiceNumber+' | Voucher '+issued.code+' | Expires '+expiry+' | '+url});
     delivery=externalSms?'Queued for BulkSMSBD':'Queued for local inbox';
    }
-   await audit(db,res.locals.user.id,'customer.voucher_issued',voucher.id,{invoiceNumber,campaignId,sendSms:input.sendSms,eligibilityConfirmed:true});
-   return {code:issued.code,emailDelivery,delivery,expires:voucher.expires_at};
+   await audit(db,res.locals.user.id,'customer.voucher_issued',voucher.id,{invoiceNumber,campaignId,sendSms:input.sendSms,eligibilityConfirmed:!customInvoice,customInvoice,...(customInvoice?{reason:input.exceptionReason}:{})});
+   return {invoiceNumber,code:issued.code,emailDelivery,delivery,expires:voucher.expires_at};
   },'read committed');
   res.status(201).json(result);
  });

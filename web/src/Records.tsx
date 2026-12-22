@@ -46,10 +46,11 @@ export function Records({page,api,create,changed}:{page:string,api:Api,create:bo
  const [revision,setRevision]=useState(0);
  const [issued,setIssued]=useState<{code:string;email:string;phone:string;invoice:string;expires:string;emailDelivery:string;delivery:string}>();
  const [copied,setCopied]=useState('');
+ const [custom,setCustom]=useState(false);
  const [repeat,setRepeat]=useState<Row>(),[check,setCheck]=useState('');
  async function addCustomer(existing?:Row){
   setError('');setNote('');setCheck('');
-  try{setOptions(await api('/admin/issue-options'));toggle('');setRepeat(existing);setAdding(true)}
+  try{setOptions(await api('/admin/issue-options'));toggle('');setCustom(false);setRepeat(existing);setAdding(true)}
   catch(e){setError((e as Error).message)}
  }
  const [adding,setAdding]=useState(false);
@@ -153,14 +154,14 @@ export function Records({page,api,create,changed}:{page:string,api:Api,create:bo
   <button onClick={()=>setIssued(undefined)}>Done</button>
  </Modal>}
  {page==='Customers'&&adding&&<Modal title={repeat?"Issue another voucher":"Add customer"} busy={busy} close={()=>{setAdding(false);setError('')}}>
-  <p>Use an unused paid invoice recorded by Upmind. An existing customer with the same email will receive the voucher in their account.</p>
+  <p>An existing customer with the same email will receive the voucher in their account.</p>
   <form onSubmit={async e=>{
    e.preventDefault();if(busy)return;
    const form=new FormData(e.currentTarget);
    setBusy(true);setError('');
    try{
-    const result=await api('/admin/customers',{...Object.fromEntries(form),confirmed:form.has('confirmed'),sendSms:true});
-    setCopied('');setIssued({...result,email:String(form.get('email')),phone:String(form.get('phone')),invoice:String(form.get('invoiceNumber'))});
+    const result=await api('/admin/customers',{...Object.fromEntries(form),customInvoice:custom,confirmed:form.has('confirmed'),sendSms:true});
+    setCopied('');setIssued({...result,email:String(form.get('email')),phone:String(form.get('phone')),invoice:result.invoiceNumber});
     setAdding(false);setQ('');setNum(1);load();changed();
    }catch(e){setError((e as Error).message)}finally{setBusy(false)}
   }}>
@@ -168,20 +169,26 @@ export function Records({page,api,create,changed}:{page:string,api:Api,create:bo
    <label>Email<input type="email" defaultValue={repeat?.email} readOnly={!!repeat} onChange={()=>setCheck('')} name="email" maxLength={254} required/></label>
    <label>Mobile number<input name="phone" type="tel" defaultValue={repeat?.phone} required placeholder="01712345678" maxLength={30}/></label>
    <small>Eligible customers verify their mobile number with a code on first sign-in.</small>
-   <label>Invoice number<input name="invoiceNumber" onChange={()=>setCheck('')} minLength={3} maxLength={64} required placeholder="A-INV-123456"/></label>
+   <label className="check"><input type="checkbox" checked={custom} disabled={busy} onChange={e=>{setCustom(e.target.checked);setCheck('');setError('')}}/><span>Use a custom invoice for an exceptional voucher</span></label>
+   {custom?<div className="summary wrap">
+    <p>This skips Upmind payment validation. The customer will see the CUSTOM: prefix.</p>
+    <label>Custom invoice number<input name="invoiceNumber" required minLength={3} maxLength={57} pattern="[A-Za-z0-9_.#\/\-]{3,57}" placeholder="EX-2026-001"/></label>
+    <label>Reason for exception (internal only)<input name="exceptionReason" required minLength={3} maxLength={255} placeholder="Customer goodwill adjustment"/></label>
+   </div>:<>
+   <label>Invoice number<input name="invoiceNumber"  onChange={()=>setCheck('')} minLength={3} maxLength={64} required placeholder="A-INV-123456"/></label>
    <button type="button" className="quiet" disabled={busy} onClick={async e=>{
     const fields=new FormData(e.currentTarget.form!);
     setBusy(true);setCheck('');setError('');
     try{setCheck((await api('/admin/customers/check-invoice',{email:fields.get('email'),invoiceNumber:fields.get('invoiceNumber')})).message)}
     catch(e){setError((e as Error).message)}finally{setBusy(false)}
    }}>Check invoice</button>
-   {check&&<p role="status">{check}</p>}
+   {check&&<p role="status">{check}</p>}</>}
    <label>Campaign<select required name="campaignId"><option value="">Choose an active campaign</option>{options.map(o=><option key={o.id} value={o.id}>{o.name} · {money(o.face_poisha)} · {o.validity_days} days</option>)}</select></label>
    {!options.length&&<p role="alert">Activate a campaign with a participating branch first.</p>}
-   <label className="check"><input type="checkbox" required name="confirmed"/><span>I verified the paid invoice, campaign eligibility and recipient details.</span></label>
+   <label className="check"><input key={String(custom)} type="checkbox" required name="confirmed"/><span>{custom?'I approve issuing this voucher without Upmind payment verification and have checked the recipient details.':'I verified the paid invoice, campaign eligibility and recipient details.'}</span></label>
    <p>Issuing queues both email and SMS with the voucher code, invoice number, expiry and login link.</p>
    {error&&<p role="alert" className="error">{error}</p>}
-   <button disabled={busy||!options.length}>{busy?'Issuing…':'Issue voucher and notify customer'}</button>
+   <button disabled={busy||!options.length}>{busy?'Issuing…':custom?'Issue exceptional voucher and notify customer':'Issue voucher and notify customer'}</button>
   </form>
  </Modal>}
  {grant&&<Modal title="Issue Test voucher" busy={busy} close={()=>setGrant(false)}>
