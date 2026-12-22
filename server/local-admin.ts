@@ -17,3 +17,8 @@ export function localAdminAllowed(req:Request,env:NodeJS.ProcessEnv=process.env)
   (!req.get('sec-fetch-site')||['same-origin','none'].includes(req.get('sec-fetch-site')??''))&&
   (req.method!=='POST'||req.get('origin')===origin);
 }
+
+// Explicit Test-only exception for the seeded staff account. Never grants a session by itself.
+export function testAdminOtpOnly(email:string,env:NodeJS.ProcessEnv=process.env){
+ return env.APP_MODE==='test' && env.TEST_ADMIN_MFA_REQUIRED==='false' && email===demoEmail;
+}

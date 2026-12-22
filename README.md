@@ -131,3 +131,17 @@ For routine regression checks, run `npm run build` followed by `npm run test:iso
 In Admin → Settings, save fictional SMTP or SMS credentials and use the local check to verify decryption and sample rendering. The [protocol checks](docs/operations.md#local-email-and-sms-checks) require development dependencies and OpenSSL with `req -addext` support. The app keeps external delivery off.
 
 See the [acceptance review](docs/requirements-review.md) for the current Test scope and release dependencies. For existing installations, follow [migrations 042–048](docs/operations.md#migrations-042048-and-test-recovery) before starting the new build.
+
+## Temporary Test administrator access on Enhance
+
+MFA is required by default. For a restricted Test site with fictional data, set APP_MODE=test and TEST_ADMIN_MFA_REQUIRED=false in both the HTTP worker and private SSH environment. Keep LOCAL_DEMO_ADMIN=false. Restart the worker after deployment. Only admin@example.test can use this option. Enrolled authenticators are preserved. Anyone with access to the private inbox can sign in as this Test administrator, so keep inbox output private.
+
+At /staff request an email code, then run in the website SSH session:
+
+```sh
+cd ~/deploys/current
+export DOTENV_CONFIG_PATH="$HOME/.campaign-test.env"
+npm run inbox -- admin@example.test
+```
+
+Enter the single-use code within five minutes. Admin Settings → SMTP email stores Test settings only. No external mail is sent. To restore MFA, remove the flag or set it to true in both places and restart. OTP-only sessions are refused while MFA is required. Enroll the authenticator before the next standard login.

@@ -1,4 +1,4 @@
-import {localAdminAllowed,demoEmail} from './local-admin.js';
+import {localAdminAllowed,demoEmail,testAdminOtpOnly} from './local-admin.js';
 import {enqueueMessage} from './templates.js';
 import {decrypt,verifyTotp} from './mfa.js';
 import {Router,type Request,type Response,type NextFunction} from 'express';
@@ -11,9 +11,10 @@ import {hash,otpHash,limit,audit} from './security.js';
 import {normalizePhone,otpMatches} from './contacts.js';
 export type Identity={id:string;role:string;name:string;email:string;csrf:string};
 
-async function createSession(db:import('./sql.js').Database,req:Request,userId:string,channel:'email'|'phone'|'local_admin'){
+async function createSession(db:import('./sql.js').Database,req:Request,userId:string,channel:'email'|'phone'|'local_admin',otpOnly=false){
    if(req.cookies.campaign_test_session)await db.execute('DELETE FROM sessions WHERE token_hash=?',[hash(req.cookies.campaign_test_session)]);
-   const token=randomBytes(32).toString('hex'),csrf=randomBytes(32).toString('hex');
+   // The prefix is included in the stored hash so it cannot be stripped.
+   const token=(otpOnly?'test-otp-':'')+randomBytes(32).toString('hex'),csrf=randomBytes(32).toString('hex');
    await db.execute('INSERT INTO sessions (token_hash,user_id,csrf_token,expires_at,auth_channel) VALUES (?,?,?,DATE_ADD(UTC_TIMESTAMP(3),INTERVAL 8 HOUR),?)',[hash(token),userId,csrf,channel]);
    return {token,csrf};
 }
@@ -49,13 +50,13 @@ export function authRouter(pool:Pool){
     if(invite&&(!existing||existing.role==='partner')){invitationId=invite.id;allowed=true;}
    }else if(!input.invitationToken){
     const users=channel==='email'
-     ?await rows(db,"SELECT u.id FROM users u WHERE email=? AND (role<>'admin' OR EXISTS(SELECT 1 FROM admin_mfa WHERE user_id=u.id))",[contact])
+     ?await rows(db,"SELECT u.id FROM users u WHERE email=? AND (role<>'admin' OR ?=1 OR EXISTS(SELECT 1 FROM admin_mfa WHERE user_id=u.id))",[contact,Number(testAdminOtpOnly(contact))])
      :await rows(db,"SELECT u.id FROM users u JOIN contacts c ON c.user_id=u.id WHERE c.kind='phone' AND c.value=? AND u.role<>'admin'",[contact]);
     allowed=users.length>0;
    }
    if(allowed){await db.execute('INSERT INTO otp_challenges (id,email,digest,expires_at,channel,invitation_id) VALUES (?,?,?,DATE_ADD(UTC_TIMESTAMP(3),INTERVAL 5 MINUTE),?,?)',[id,contact,otpHash(id,code),channel,invitationId]);await enqueueMessage(db,`otp:${id}`,channel==='email'?'email':'sms',{to:contact,template:'login_otp',code});}
   });
-  res.json({status:'accepted',challengeId:id,message:'If the account is eligible, a code will be sent.'});
+  res.json({status:'accepted',challengeId:id,...(testAdminOtpOnly(contact)?{testOtpOnly:true}:{}),message:'If the account is eligible, a code will be sent.'});
  });
  router.post('/verify',async(req,res)=>{
   const body=z.object({challengeId:z.uuid(),code:z.string().regex(/^\d{6}$/),mfaCode:z.string().optional()}).parse(req.body);
@@ -82,14 +83,16 @@ export function authRouter(pool:Pool){
     ?await rows(db,"SELECT u.* FROM users u JOIN contacts c ON c.user_id=u.id WHERE c.kind='phone' AND c.value=? AND u.role<>'admin'",[otp.email])
     :await rows(db,'SELECT * FROM users WHERE email=?',[otp.email]);
    if(!user)return null;
-   if(user.role==='admin'){
+   const otpOnly=user.role==='admin'&&otp.channel==='email'&&testAdminOtpOnly(user.email);
+   if(otpOnly)await audit(db,user.id,'admin.test_email_otp',user.id);
+   if(user.role==='admin'&&!otpOnly){
     const [mfa]=await rows(db,'SELECT * FROM admin_mfa WHERE user_id=? FOR UPDATE',[user.id]);if(!mfa)return null;
     const step=verifyTotp(decrypt(mfa.secret_encrypted),body.mfaCode??'',Number(mfa.last_step));if(step===null)return null;
     await db.execute('UPDATE admin_mfa SET last_step=? WHERE user_id=?',[step,user.id]);
    }
    await db.execute('UPDATE otp_challenges SET consumed_at=UTC_TIMESTAMP(3) WHERE id=?',[otp.id]);
    if(otp.channel==='email')await db.execute("INSERT IGNORE INTO contacts (id,user_id,kind,value,verified_at) VALUES (?,?,'email',?,UTC_TIMESTAMP(3))",[randomUUID(),user.id,otp.email]);
-   return createSession(db,req,user.id,otp.channel);
+   return createSession(db,req,user.id,otp.channel,otpOnly);
   },'read committed');
   if(!result)throw new HttpError(401,'invalid_otp','Invalid or expired code.');
   sendSession(res,result);
@@ -100,7 +103,8 @@ export function requireSession(pool:Pool){return async(req:Request,res:Response,
  const token=req.cookies.campaign_test_session;
  if(typeof token!=='string')throw new HttpError(401,'authentication_required','Sign in to continue.');
  const [user]=await rows(pool,'SELECT u.*,s.csrf_token,s.auth_channel,s.authenticated_at FROM sessions s JOIN users u ON u.id=s.user_id WHERE token_hash=? AND expires_at>UTC_TIMESTAMP(3)',[hash(token)]);
- if(!user||(user.auth_channel==='local_admin'&&(!localAdminAllowed(req)||user.role!=='admin'||user.email!==demoEmail)))
+ if(!user||(token.startsWith('test-otp-')&&(!testAdminOtpOnly(user.email)||user.role!=='admin'))||
+    (user.auth_channel==='local_admin'&&(!localAdminAllowed(req)||user.role!=='admin'||user.email!==demoEmail)))
   throw new HttpError(401,'authentication_required','Your session has expired.');
  res.locals.user={...user,csrf:user.csrf_token};
  if(!['GET','HEAD','OPTIONS'].includes(req.method)&&req.get('X-CSRF-Token')!==user.csrf_token)throw new HttpError(403,'csrf_failed','Refresh the page and try again.');

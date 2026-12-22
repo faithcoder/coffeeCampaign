@@ -1,3 +1,4 @@
+import {testAdminOtpOnly} from '../server/local-admin.js';
 import {openDatabase} from '../server/db.js';
 import {rows} from '../server/sql.js';
 import {runTestWorker} from '../server/deliveries.js';
@@ -9,7 +10,7 @@ try{
   console.log(JSON.stringify(await rows(pool,'SELECT kind,payload,created_at FROM message_inbox ORDER BY created_at DESC LIMIT 10'),null,2));
  }else{
   const [admin]=await rows(pool,"SELECT u.id FROM users u LEFT JOIN admin_mfa m ON m.user_id=u.id WHERE u.email=? AND u.role='admin' AND m.user_id IS NULL",[address]);
-  if(admin)console.log('Set up the administrator authenticator first. See the onboarding steps in README.md.');
+  if(admin&&!testAdminOtpOnly(address))console.log('Set up the administrator authenticator first. See the onboarding steps in README.md.');
   else{
    const [latest]=await rows(pool,`SELECT i.payload FROM otp_challenges c LEFT JOIN message_inbox i ON i.delivery_key=CONCAT('otp:',c.id)
     WHERE c.email=? AND c.consumed_at IS NULL AND c.attempts<5 AND c.expires_at>UTC_TIMESTAMP(3)

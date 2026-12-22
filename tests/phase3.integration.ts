@@ -89,3 +89,30 @@ test('Admin TOTP admits one concurrent login; offline recovery revokes old sessi
   for(const file of await fs.readdir('private'))if(!files.has(file)&&file.startsWith('admin-onboarding-')){const body=await fs.readFile(`private/${file}`,'utf8');if(body.includes(encodeURIComponent(admin.email)))await fs.unlink(`private/${file}`);}
  }finally{await h.close()}
 });
+
+test('Test admin requires a valid single-use inbox OTP and loses access when the flag is removed',async()=>{
+ const prior={...process.env};
+ const h=await harness();
+ try{
+  Object.assign(process.env,{APP_MODE:'test',TEST_ADMIN_MFA_REQUIRED:'false',LOCAL_DEMO_ADMIN:'false'});
+  const email='admin@example.test';
+  const other=await h.user('admin');
+  const denied=await h.call('/auth/request',{email:other.email});
+  assert.equal((await rows(h.db,'SELECT id FROM otp_challenges WHERE id=?',[denied.data.challengeId])).length,0);
+  const request=await h.call('/auth/request',{email});
+  assert.equal(request.data.testOtpOnly,true);
+  const challengeId=request.data.challengeId;
+  const code=await h.code('otp:'+challengeId);
+  const {execFileSync}=await import('node:child_process');
+  const inbox=execFileSync(process.execPath,['--import','tsx','scripts/inbox.ts',email],{encoding:'utf8'});
+  assert.ok(inbox.includes(' = '+code));
+  assert.equal((await h.call('/auth/verify',{challengeId,code:'000000'})).status,401);
+  const login=await h.call('/auth/verify',{challengeId,code});
+  assert.equal(login.status,200);
+  const session={cookie:login.cookie,csrf:login.data.csrf};
+  assert.equal((await h.call('/me',undefined,session)).data.user.role,'admin');
+  assert.equal((await h.call('/auth/verify',{challengeId,code})).status,401);
+  delete process.env.TEST_ADMIN_MFA_REQUIRED;
+  assert.equal((await h.call('/me',undefined,session)).status,401);
+ }finally{process.env=prior;await h.close()}
+});
