@@ -35,7 +35,7 @@ try{
  const email=`browser-${randomUUID()}@example.test`;const invoiceNumber=`BROWSER-${randomUUID()}`;
  await issue(db,{email,invoiceNumber,phone:'01700000000',customerName:'Browser Demo',validatedCode:signInvoice(invoiceNumber,email,process.env.TEST_SIGNING_SECRET!)});
  await page.getByLabel('Email address',{exact:true}).fill(email);await page.getByRole('button',{name:'Send verification code'}).click();await page.getByLabel('Verification code').waitFor();
- await runTestWorker(db);const [message]=await rows(db,"SELECT payload FROM message_inbox WHERE JSON_UNQUOTE(JSON_EXTRACT(payload,'$.to'))=? AND payload->>'$.template'='login_otp' ORDER BY created_at DESC LIMIT 1",[email]);
+ await runTestWorker(db);const [message]=await rows(db,"SELECT payload FROM message_inbox WHERE JSON_UNQUOTE(JSON_EXTRACT(payload,'$.to'))=? AND JSON_UNQUOTE(JSON_EXTRACT(payload,'$.template'))='login_otp' ORDER BY created_at DESC LIMIT 1",[email]);
  if(await page.getByLabel('Authenticator code (administrators only)').count())throw new Error('Customer received staff MFA field');
  await page.getByLabel('Verification code').fill(message.payload.code);await page.getByRole('button',{name:'Verify & continue'}).click();
  await page.getByRole('heading',{name:'Hello, Browser.'}).waitFor();await page.screenshot({path:shots+'/customer-390.png',fullPage:true});
@@ -64,7 +64,7 @@ try{
  await page.getByLabel('Cashier branch PIN').fill('246810');await page.getByRole('button',{name:'Confirm single-use redemption'}).click();await page.getByRole('heading',{name:'Redemption receipt'}).waitFor();
  await page.screenshot({path:shots+'/success-390.png',fullPage:true});
  await runTestWorker(db);
- const [reminder]=await rows(db,"SELECT payload FROM message_inbox WHERE payload->>'$.to'=? AND payload->>'$.template'='redemption_success'",[email]);
+ const [reminder]=await rows(db,"SELECT payload FROM message_inbox WHERE JSON_UNQUOTE(JSON_EXTRACT(payload,'$.to'))=? AND JSON_UNQUOTE(JSON_EXTRACT(payload,'$.template'))='redemption_success'",[email]);
  const receiptUrl=new URL(reminder.payload.url);
  await page.goto(base+receiptUrl.pathname+receiptUrl.search);
  const [visit]=await rows(db,'SELECT reference FROM redemptions WHERE id=?',[receiptUrl.searchParams.get('receipt')]);
@@ -90,7 +90,7 @@ try{
  async function login(address:string,mfa?:string){
   if(mfa)await page.goto(base+"/staff");
   await page.getByLabel('Email address',{exact:true}).fill(address);await page.getByRole('button',{name:'Send verification code'}).click();await page.getByLabel('Verification code',{exact:true}).waitFor();await runTestWorker(db);
-  const [item]=await rows(db,"SELECT payload FROM message_inbox WHERE JSON_UNQUOTE(JSON_EXTRACT(payload,'$.to'))=? AND payload->>'$.template'='login_otp' ORDER BY created_at DESC LIMIT 1",[address]);
+  const [item]=await rows(db,"SELECT payload FROM message_inbox WHERE JSON_UNQUOTE(JSON_EXTRACT(payload,'$.to'))=? AND JSON_UNQUOTE(JSON_EXTRACT(payload,'$.template'))='login_otp' ORDER BY created_at DESC LIMIT 1",[address]);
   await page.getByLabel('Verification code',{exact:true}).fill(item.payload.code);
   if(mfa)await page.getByLabel('Authenticator code (administrators only)').fill(mfa);
   await page.getByRole('button',{name:'Verify & continue'}).click();

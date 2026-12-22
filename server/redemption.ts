@@ -36,7 +36,7 @@ export async function commitRedemption(pool:Pool,actor:{id:string;role:string},i
   const [intent]=await rows(db,'SELECT * FROM redemption_intents WHERE id=? FOR UPDATE',[intentId]);
   if(!intent)throw new HttpError(404,'not_found','Intent not found.');
   if(actor.role==='partner'){
-   const [membership]=await rows(db,'SELECT 1 FROM memberships WHERE user_id=? AND outlet_id=? FOR SHARE',[actor.id,intent.outlet_id]);
+   const [membership]=await rows(db,'SELECT 1 FROM memberships WHERE user_id=? AND outlet_id=? LOCK IN SHARE MODE',[actor.id,intent.outlet_id]);
    if(!membership)throw new HttpError(403,'forbidden','Branch access denied.');
   }else if(actor.role!=='customer'||intent.user_id!==actor.id)throw new HttpError(403,'forbidden','Access denied.');
   const [existing]=await rows(db,'SELECT * FROM redemptions WHERE idempotency_key=?',[key]);

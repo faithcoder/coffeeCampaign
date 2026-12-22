@@ -68,7 +68,7 @@ export function authRouter(pool:Pool){
    if(otp.invitation_id){
     const [invite]=await rows(db,"SELECT * FROM partner_invitations WHERE id=? AND state='pending' AND expires_at>UTC_TIMESTAMP(3) FOR UPDATE",[otp.invitation_id]);
     if(!invite||invite.email!==otp.email||otp.channel!=='email')return null;
-    const available=await rows(db,'SELECT o.id FROM invitation_outlets io JOIN outlets o ON o.id=io.outlet_id WHERE io.invitation_id=? AND o.archived=0 LIMIT 1 FOR SHARE',[invite.id]);
+    const available=await rows(db,'SELECT o.id FROM invitation_outlets io JOIN outlets o ON o.id=io.outlet_id WHERE io.invitation_id=? AND o.archived=0 LIMIT 1 LOCK IN SHARE MODE',[invite.id]);
     if(!available.length)return null;
     await db.execute("INSERT INTO users (id,email,name,role) VALUES (?,?,?,'partner') ON DUPLICATE KEY UPDATE id=id",[randomUUID(),invite.email,invite.name]);
     const [partner]=await rows(db,'SELECT id,role FROM users WHERE email=? FOR UPDATE',[invite.email]);
@@ -90,7 +90,7 @@ export function authRouter(pool:Pool){
    await db.execute('UPDATE otp_challenges SET consumed_at=UTC_TIMESTAMP(3) WHERE id=?',[otp.id]);
    if(otp.channel==='email')await db.execute("INSERT IGNORE INTO contacts (id,user_id,kind,value,verified_at) VALUES (?,?,'email',?,UTC_TIMESTAMP(3))",[randomUUID(),user.id,otp.email]);
    return createSession(db,req,user.id,otp.channel);
-  });
+  },'read committed');
   if(!result)throw new HttpError(401,'invalid_otp','Invalid or expired code.');
   sendSession(res,result);
  });

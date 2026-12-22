@@ -15,7 +15,7 @@ const safeColumns='o.id,o.partner_id,o.name,o.address,o.opens_at,o.closes_at,o.c
 export async function outletAccess(db:Database,actor:Actor,id:string,lock=false){
  if(!['partner','admin'].includes(actor.role))throw new HttpError(403,'forbidden','Partner access required.');
  if(actor.role==='partner'){
-  const [member]=await rows(db,`SELECT user_id FROM memberships WHERE user_id=? AND outlet_id=?${lock?' FOR SHARE':''}`,[actor.id,id]);
+  const [member]=await rows(db,`SELECT user_id FROM memberships WHERE user_id=? AND outlet_id=?${lock?' LOCK IN SHARE MODE':''}`,[actor.id,id]);
   if(!member)throw new HttpError(404,'not_found','Branch not found.');
  }
  const [outlet]=await rows(db,`SELECT * FROM outlets WHERE archived=0 AND id=?${lock?' FOR UPDATE':''}`,[id]);

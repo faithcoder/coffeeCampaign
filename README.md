@@ -2,7 +2,7 @@
 
 [Deploy the Test site on Enhance at campaign.eyhost.top](docs/enhance.md)
 
-A local Test implementation built with React, TypeScript, Express and MySQL. No Docker, hosted database, external messaging, billing mutations or automatic payouts. Live mode deliberately refuses startup while release gates remain open.
+A local Test implementation built with React, TypeScript, Express and MariaDB or MySQL. No Docker, hosted database, external messaging, billing mutations or automatic payouts. Live mode deliberately refuses startup while release gates remain open.
 
 ## Current local preview
 

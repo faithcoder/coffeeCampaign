@@ -1,7 +1,13 @@
 import type {Pool,PoolConnection,RowDataPacket} from 'mysql2/promise';
 export type Database=Pool|PoolConnection;
 export async function rows<T=Record<string,any>>(db:Database,sql:string,args:any[]=[]):Promise<T[]> {
-  const [result]=await db.execute<RowDataPacket[]>(sql,args);return result as T[];
+  const [result,fields]=await db.execute<RowDataPacket[]>(sql,args);
+  // MariaDB exposes JSON as text. Preserve the object shape returned by MySQL.
+  for(const field of fields ?? []) {
+    if(!["payload","detail","configuration"].includes(field.orgName)) continue;
+    for(const row of result) if(typeof row[field.name]==="string") row[field.name]=JSON.parse(row[field.name]);
+  }
+  return result as T[];
 }
 export async function transaction<T>(pool:Pool,fn:(db:PoolConnection)=>Promise<T>,isolation?:'read committed'):Promise<T>{
  const db=await pool.getConnection();try{if(isolation)await db.query('SET TRANSACTION ISOLATION LEVEL READ COMMITTED');await db.beginTransaction();const result=await fn(db);await db.commit();return result;}catch(error){await db.rollback();throw error;}finally{db.release();}

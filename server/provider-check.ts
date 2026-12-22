@@ -28,7 +28,7 @@ export function sampleEnvelope(channel:'email'|'sms',sender:string,message:strin
 const check=z.object({channel:z.enum(['email','sms']),revision:z.number().int().positive()}).strict();
 export async function checkSettings(db:Database,actor:string,input:unknown,sampleId?:string){
  const {channel,revision}=check.parse(input);
- const [saved]=await rows(db,'SELECT revision,configuration,encrypted_secret FROM delivery_settings WHERE channel=? FOR SHARE',[channel]);
+ const [saved]=await rows(db,'SELECT revision,configuration,encrypted_secret FROM delivery_settings WHERE channel=? LOCK IN SHARE MODE',[channel]);
  if(!saved||saved.revision!==revision)
   throw new HttpError(409,'stale_settings','Settings changed. Reload before checking.');
  const config=settings.parse({...saved.configuration,channel,revision});

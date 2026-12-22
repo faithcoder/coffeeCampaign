@@ -18,7 +18,7 @@ export function businessRouter(pool:Pool){
   ]).parse(req.body);
   await transaction(pool,async db=>{
    const [access]=await rows(db,`SELECT m.user_id FROM memberships m JOIN outlets o ON o.id=m.outlet_id
-    WHERE m.user_id=? AND o.partner_id=? AND o.archived=0 AND m.manages_business=1 LIMIT 1 FOR SHARE`,[actor.id,partnerId]);
+    WHERE m.user_id=? AND o.partner_id=? AND o.archived=0 AND m.manages_business=1 LIMIT 1 LOCK IN SHARE MODE`,[actor.id,partnerId]);
    if(!access)throw new HttpError(403,'forbidden','Business manager access required.');
    const [partner]=await rows(db,'SELECT name FROM partners WHERE id=? AND archived=0 FOR UPDATE',[partnerId]);
    if(!partner)throw new HttpError(404,'missing','Partner unavailable.');

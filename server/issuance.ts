@@ -27,7 +27,7 @@ export const invoiceSchema=z.object({invoiceNumber:z.string().regex(/^[A-Za-z0-9
 export async function issueLocked(db:PoolConnection,request:any,campaignId?:string){
  const [campaign]=await rows(db,`SELECT * FROM campaigns WHERE ${campaignId?'id=?':'auto_slot=1'}
   AND state IN ('active','scheduled') AND starts_at<=UTC_TIMESTAMP(3) AND ends_at>UTC_TIMESTAMP(3) FOR UPDATE`,campaignId?[campaignId]:[]);
- if(campaignId&&!(await rows(db,'SELECT o.id FROM campaign_outlets co JOIN outlets o ON o.id=co.outlet_id WHERE campaign_id=? AND o.active=1 LIMIT 1 FOR SHARE',[campaignId])).length)return null;
+ if(campaignId&&!(await rows(db,'SELECT o.id FROM campaign_outlets co JOIN outlets o ON o.id=co.outlet_id WHERE campaign_id=? AND o.active=1 LIMIT 1 LOCK IN SHARE MODE',[campaignId])).length)return null;
  if(!campaign)return null;
  const email=request.email_key;
  await db.execute("INSERT INTO users (id,email,name) VALUES (?,?,?) ON DUPLICATE KEY UPDATE id=id",[randomUUID(),email,request.customer_name||'Customer']);

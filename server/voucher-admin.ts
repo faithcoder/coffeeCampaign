@@ -35,7 +35,7 @@ export function voucherAdmin(pool:Pool){
     VALUES (?,?,?,?,'',?,'review') ON DUPLICATE KEY UPDATE id=id`,[id,reference,customer.email,customer.email,customer.name]);
    const [record]=await rows(db,'SELECT * FROM invoice_requests WHERE invoice_number=? FOR UPDATE',[reference]);
    if(record.id!==id){
-    const [prior]=await rows(db,"SELECT id,campaign_id FROM vouchers WHERE request_id=? AND source='manual' FOR SHARE",[record.id]);
+    const [prior]=await rows(db,"SELECT id,campaign_id FROM vouchers WHERE request_id=? AND source='manual' LOCK IN SHARE MODE",[record.id]);
     if(!prior||record.email_key!==customer.email||prior.campaign_id!==input.campaignId)
      throw new HttpError(409,'reference_used','This grant reference is already in use.');
     return {id:prior.id,message:'This voucher was already issued. No duplicate created.'};
@@ -44,7 +44,7 @@ export function voucherAdmin(pool:Pool){
    if(!voucher)throw new HttpError(409,'unavailable','Choose an active campaign with an open branch.');
    await audit(db,res.locals.user.id,'voucher.issued',voucher.id,{reference,reason:input.reason});
    return {id:voucher.id,message:'Test voucher issued to '+customer.email+'.'};
-  });
+  },'read committed');
   res.json(result);
  });
  router.post('/vouchers/:id/action',async(req,res)=>{
@@ -62,7 +62,7 @@ export function voucherAdmin(pool:Pool){
  router.get('/inbox',async(req,res)=>{
   if(!localAdminAllowed(req)||res.locals.user.auth_channel!=='local_admin')throw new HttpError(403,'local_only','Use the local demo administrator.');
   const {page,q}=z.object({page:z.coerce.number().int().min(1).max(100000),q:z.string().trim().max(150)}).parse(req.query);
-  const source=` FROM delivery_outbox WHERE LOCATE(LOWER(?),LOWER(CONCAT_WS(' ',kind,payload->>'$.to',payload->>'$.template',payload->>'$.invoiceNumber')))>0`;
+  const source=` FROM delivery_outbox WHERE LOCATE(LOWER(?),LOWER(CONCAT_WS(' ',kind,JSON_UNQUOTE(JSON_EXTRACT(payload,'$.to')),JSON_UNQUOTE(JSON_EXTRACT(payload,'$.template')),JSON_UNQUOTE(JSON_EXTRACT(payload,'$.invoiceNumber')))))>0`;
   const [count]=await rows(pool,'SELECT COUNT(*) total'+source,[q]);
   const items=await rows(pool,'SELECT id,kind,state,payload,COALESCE(queued_at,next_run) AS created_at'+source+' ORDER BY created_at DESC,id DESC LIMIT 10 OFFSET '+(page-1)*10,[q]);
   res.json({total:Number(count.total),items:items.map(({payload,...row})=>({

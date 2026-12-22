@@ -80,6 +80,7 @@ test('Admin TOTP admits one concurrent login; offline recovery revokes old sessi
   const ids=[randomUUID(),randomUUID()];for(const id of ids)await h.db.execute('INSERT INTO otp_challenges (id,email,digest,expires_at) VALUES (?,?,?,DATE_ADD(UTC_TIMESTAMP(3),INTERVAL 5 MINUTE))',[id,admin.email,otpHash(id,'123456')]);
   const mfaCode=totp(secret,Math.floor(Date.now()/30000));const responses=await Promise.all(ids.map(challengeId=>h.call('/auth/verify',{challengeId,code:'123456',mfaCode})));assert.deepEqual(responses.map(r=>r.status).sort(),[200,401]);
   const before=(await rows(h.db,'SELECT secret_encrypted FROM admin_mfa WHERE user_id=?',[admin.id]))[0].secret_encrypted;
+  await fs.mkdir('private',{recursive:true,mode:0o700});
   const files=new Set(await fs.readdir('private'));
   await promisify(execFile)(process.execPath,['--import','tsx','scripts/provision-admin.ts',admin.email,'--recover','--reason','Automated fictional recovery verification']);
   assert.equal((await rows(h.db,'SELECT * FROM sessions WHERE user_id=?',[admin.id])).length,0);assert.equal((await rows(h.db,'SELECT * FROM otp_challenges WHERE email=? AND consumed_at IS NULL',[admin.email])).length,0);

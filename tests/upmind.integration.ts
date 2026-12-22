@@ -20,7 +20,7 @@ test('Upmind HTTP contract: issuance, replay, validation, review, rejection and 
   const rejectedId=randomUUID(),rejectedNumber=`REJECTED-${randomUUID()}`;await db.execute("INSERT INTO invoice_requests (id,invoice_number,signed_email,email_key,phone_unverified,customer_name,state,reason) VALUES (?,?,?,?,?,?,'rejected',?)",[rejectedId,rejectedNumber,email,email,'01700000000','Rejected Test','support_decision']);assert.equal((await post({...body,invoiceNumber:rejectedNumber,validatedCode:signInvoice(rejectedNumber,email,secret)})).data.status,'rejected');
   assert.equal((await rows(db,"SELECT id FROM delivery_outbox WHERE JSON_UNQUOTE(JSON_EXTRACT(payload,'$.to'))=? AND JSON_UNQUOTE(JSON_EXTRACT(payload,'$.template'))='ready_voucher'",[email])).length,0,'v1 must not add an app-owned ready email');
   process.env.TEST_VOUCHER_EMAIL_OWNER='app';
-  const ready=()=>rows(db,"SELECT payload FROM delivery_outbox WHERE kind='email' AND payload->>'$.to'=? AND payload->>'$.template'='ready_voucher'",[email]);
+  const ready=()=>rows(db,"SELECT payload FROM delivery_outbox WHERE kind='email' AND JSON_UNQUOTE(JSON_EXTRACT(payload,'$.to'))=? AND JSON_UNQUOTE(JSON_EXTRACT(payload,'$.template'))='ready_voucher'",[email]);
   const number='MAIL-'+randomUUID();
   const paid={...body,invoiceNumber:number,validatedCode:signInvoice(number,email,secret)};
   const result=await post(paid);
