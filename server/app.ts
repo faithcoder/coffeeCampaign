@@ -37,7 +37,19 @@ export function createApp(pool?:Pool) {
  app.use('/api',(_req,res)=>res.status(503).json({status:'error',error:'not_configured',message:'This capability is not enabled yet.'}));
  app.use(express.static(path.resolve('dist/web')));
  app.get(['/dashboard','/staff','/superass','/partner','/r/:code','/invite/:token'],(_req,res)=>res.sendFile(path.resolve('dist/web/index.html')));
- app.use((error:any,_req:express.Request,res:express.Response,_next:express.NextFunction)=>{
+ app.use((error:any,req:express.Request,res:express.Response,_next:express.NextFunction)=>{
+  if(!(error instanceof HttpError)&&!(error instanceof ZodError)&&
+     (req.path.startsWith('/api/admin/delivery-settings')||req.path==='/api/auth/password')&&
+     !error.type){
+   const code=String(error.code??'');
+   const reason=/^(ER_[A-Z_]+|ECONNREFUSED|ETIMEDOUT|ENOTFOUND|ECONNRESET)$/.test(code)?code:'UNKNOWN';
+   console.error('Campaign settings or login request failed',reason);
+   const migration=['ER_NO_SUCH_TABLE','ER_BAD_FIELD_ERROR'].includes(reason);
+   res.status(503).json({error:migration?'schema_missing':'configuration_failed',message:migration?
+    'Database schema incomplete. Run npm run migrate against the worker database, then retry.':
+    'Could not access campaign settings ('+reason+'). Check /api/ready and the worker database configuration.'});
+   return;
+  }
   const status=error instanceof HttpError?error.status:error instanceof ZodError?422:error.type==='entity.parse.failed'?400:error.code==='LIMIT_FILE_SIZE'?413:503;
   if(status===429)res.setHeader('Retry-After','60');
   const fields=error instanceof HttpError?error.fields:error instanceof ZodError?[...new Set(error.issues.map(issue=>issue.path.join('.')))]:undefined;

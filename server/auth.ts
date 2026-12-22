@@ -1,6 +1,5 @@
 import {owner,credentials,authenticateStaff} from './staff.js';
 import {localAdminAllowed,demoEmail,testAdminOtpOnly} from './local-admin.js';
-import {enqueue} from './deliveries.js';
 import {enqueueMessage} from './templates.js';
 import {decrypt,verifyTotp} from './mfa.js';
 import {Router,type Request,type Response,type NextFunction} from 'express';
@@ -32,21 +31,11 @@ export function authRouter(pool:Pool){
   await limit(pool,'password:user:'+email,10,600);
   const userId=await authenticateStaff(pool,email,password);
   if(superLogin!==(email===owner))throw new HttpError(401,'invalid_login','Check your sign-in page.');
-  if(!superLogin){
-   const session=await transaction(pool,async db=>{
-    await audit(db,userId,'admin.password_login',userId);
-    return createSession(db,req,userId,'email');
-   });
-   return sendSession(res,session);
-  }
-  await limit(pool,'owner:otp:'+email,1,60);
-  const id=randomUUID(),code=String(randomInt(100000,1000000));
-  await transaction(pool,async db=>{
-   await db.execute("UPDATE otp_challenges SET consumed_at=UTC_TIMESTAMP(3) WHERE email=? AND consumed_at IS NULL",[email]);
-   await db.execute("INSERT INTO otp_challenges (id,email,digest,expires_at,channel) VALUES (?,?,?,DATE_ADD(UTC_TIMESTAMP(3),INTERVAL 5 MINUTE),'email')",[id,email,otpHash('owner:'+id,code)]);
-   await enqueue(db,'otp:'+id,'email',{to:email,template:'login_otp',code,message:'Your Hosting.com administrator code is '+code+'. It expires in five minutes.'});
+  const session=await transaction(pool,async db=>{
+   await audit(db,userId,superLogin?'owner.sign_in':'admin.password_login',userId);
+   return createSession(db,req,userId,'email',false,superLogin);
   });
-  res.json({challengeId:id});
+  sendSession(res,session);
  });
  router.get('/local-admin', (req,res)=>{res.json({enabled:localAdminAllowed(req)})});
  router.post('/local-admin',async(req,res)=>{
@@ -89,8 +78,8 @@ export function authRouter(pool:Pool){
    const [otp]=await rows(db,'SELECT * FROM otp_challenges WHERE id=? FOR UPDATE',[body.challengeId]);
    if(!otp||otp.consumed_at||new Date(otp.expires_at).getTime()<=Date.now()||otp.attempts>=5)return null;
    await db.execute('UPDATE otp_challenges SET attempts=attempts+1 WHERE id=?',[otp.id]);
-   const superUser=otp.channel==='email'&&otp.email===owner&&!otp.invitation_id;
-   if(!otpMatches(superUser?'owner:'+otp.id:otp.id,body.code,otp.digest))return null;
+   if(otp.email===owner)return null;
+   if(!otpMatches(otp.id,body.code,otp.digest))return null;
    if(otp.invitation_id){
     const [invite]=await rows(db,"SELECT * FROM partner_invitations WHERE id=? AND state='pending' AND expires_at>UTC_TIMESTAMP(3) FOR UPDATE",[otp.invitation_id]);
     if(!invite||invite.email!==otp.email||otp.channel!=='email')return null;
@@ -110,17 +99,15 @@ export function authRouter(pool:Pool){
    if(!user)return null;
    const otpOnly=user.role==='admin'&&otp.channel==='email'&&testAdminOtpOnly(user.email);
    if(otpOnly)await audit(db,user.id,'admin.test_email_otp',user.id);
-   if(superUser){
-    if(user.role!=='admin'||user.email!==owner)return null;
-    await audit(db,user.id,'owner.sign_in',user.id);
-   }else if(user.role==='admin'&&!otpOnly){
+   if(user.email===owner)return null;
+   if(user.role==='admin'&&!otpOnly){
     const [mfa]=await rows(db,'SELECT * FROM admin_mfa WHERE user_id=? FOR UPDATE',[user.id]);if(!mfa)return null;
     const step=verifyTotp(decrypt(mfa.secret_encrypted),body.mfaCode??'',Number(mfa.last_step));if(step===null)return null;
     await db.execute('UPDATE admin_mfa SET last_step=? WHERE user_id=?',[step,user.id]);
    }
    await db.execute('UPDATE otp_challenges SET consumed_at=UTC_TIMESTAMP(3) WHERE id=?',[otp.id]);
    if(otp.channel==='email')await db.execute("INSERT IGNORE INTO contacts (id,user_id,kind,value,verified_at) VALUES (?,?,'email',?,UTC_TIMESTAMP(3))",[randomUUID(),user.id,otp.email]);
-   return createSession(db,req,user.id,otp.channel,otpOnly,superUser);
+   return createSession(db,req,user.id,otp.channel,otpOnly);
   },'read committed');
   if(!result)throw new HttpError(401,'invalid_otp','Invalid or expired code.');
   sendSession(res,result);

@@ -50,7 +50,10 @@ export async function provider(db:Database,channel:Channel,p?:any){
  if(!saved?.encrypted_secret)fail('Save provider settings first.');
  const c=saved.configuration;
  try{
-  const secret=decrypt(saved.encrypted_secret);
+  let secret:string;
+  try{secret=decrypt(saved.encrypted_secret)}
+  catch{fail('Cannot read this credential. Restore the original TEST_ENCRYPTION_KEY in the worker.')}
+
   if(channel==='sms'){
    if(c.provider.toLowerCase()!=='bulksmsbd'||c.endpoint&&c.endpoint!==gateway+'smsapi')fail('Use BulkSMSBD and its HTTPS endpoint.');
    return await bulk(secret,c.sender,p?.to,p?.message);
@@ -64,6 +67,12 @@ export async function provider(db:Database,channel:Channel,p?:any){
   return 'Email submitted';
  }catch(e:any){
   if(e instanceof HttpError)throw e;
+  const name=channel==='sms'?'BulkSMSBD':'SMTP';
+  const code=e.cause?.code??e.code;
+  if(['ENOTFOUND','EAI_AGAIN','EDNS'].includes(code))fail(name+' DNS lookup failed. Check the server hostname and DNS.');
+  if(['ETIMEDOUT','UND_ERR_CONNECT_TIMEOUT'].includes(code)||e.name==='TimeoutError')fail(name+' timed out. Check outbound network access.');
+  if(code==='ECONNREFUSED')fail(name+' connection refused. Check outbound port access.');
+  if(['ETLS','CERT_HAS_EXPIRED','ERR_TLS_CERT_ALTNAME_INVALID','UNABLE_TO_VERIFY_LEAF_SIGNATURE'].includes(code))fail(name+' TLS verification failed. Check the hostname and certificate.');
   fail(channel==='sms'?'BulkSMSBD unavailable. Check HTTPS connectivity.':e.code==='EAUTH'?'SMTP authentication rejected. Check mailbox credentials.':'SMTP error. Check server, TLS, sender and network.');
  }
 }

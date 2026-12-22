@@ -1,3 +1,4 @@
+import {owner} from './staff.js';
 import {enabled,allowed,provider} from './transports.js';
 import {enqueue} from './deliveries.js';
 import {randomUUID} from 'node:crypto';
@@ -15,7 +16,11 @@ export async function saveSettings(db:Database,actor:string,input:unknown){
  const [current]=await rows(db,'SELECT revision,encrypted_secret FROM delivery_settings WHERE channel=? FOR UPDATE',[channel]);
  if(current.revision!==revision)throw new HttpError(409,'stale_settings','Settings changed. Reload before saving.');
  if(!secret&&!current.encrypted_secret)throw new HttpError(422,'secret_required','Enter a Test credential for initial setup.');
- const encrypted=secret?encrypt(secret):current.encrypted_secret;
+ let encrypted=current.encrypted_secret;
+ if(secret){
+  try{encrypted=encrypt(secret)}
+  catch{throw new HttpError(503,'encryption_key','Check TEST_ENCRYPTION_KEY in the worker. Restore the original 64-character hexadecimal key before saving credentials.')}
+ }
  await db.execute('UPDATE delivery_settings SET configuration=?,encrypted_secret=?,revision=revision+1 WHERE channel=?',[JSON.stringify(configuration),encrypted,channel]);
  await audit(db,actor,'delivery.settings',channel,{revision:revision+1,credentialChanged:!!secret});
  return {channel,revision:revision+1,configured:true,...configuration};
@@ -23,13 +28,25 @@ export async function saveSettings(db:Database,actor:string,input:unknown){
 
 export function settingsRouter(pool:Pool){
  const router=Router();
+ async function canManage(superUser:boolean){
+  if(superUser)return true;
+  if(enabled('email')||enabled('sms'))return false;
+  // Older Test installations can configure local previews before owner setup.
+  const owners=await rows(pool,"SELECT id FROM users WHERE email=? AND role='admin' LIMIT 1",[owner]);
+  return owners.length===0;
+ }
+ router.get('/delivery-settings/access',async(_req,res)=>{
+  const superUser=!!res.locals.user.superUser;
+  res.json({superUser,manage:await canManage(superUser),email:enabled('email'),sms:enabled('sms'),
+   keyReady:/^[a-f0-9]{64}$/.test(process.env.TEST_ENCRYPTION_KEY??'')});
+ });
  router.get('/delivery-settings',async(_req,res)=>{
   const items=await rows(pool,'SELECT channel,revision,configuration,encrypted_secret IS NOT NULL AS configured FROM delivery_settings');
   res.json(items.map(({channel,revision,configuration,configured})=>({channel,revision,...configuration,configured:!!configured})));
  });
  router.post(['/delivery-settings','/delivery-settings/provider','/delivery-settings/check','/delivery-settings/sample'],async(_req,res,next)=>{
   const actor=res.locals.user;
-  if(!actor.superUser&&(enabled('email')||enabled('sms')||(await rows(pool,'SELECT 1 FROM staff_credentials LIMIT 1')).length))throw new HttpError(403,'owner_only','Super admin required for provider changes.');
+  if(!await canManage(actor.superUser))throw new HttpError(403,'owner_only','Super admin required for provider changes.');
   const age=Date.now()-new Date(actor.authenticated_at).getTime();
   if(!Number.isFinite(age)||age>900000)throw new HttpError(403,'reauthenticate','Sign in again to manage credentials.');
   await limit(pool,'delivery-settings:'+actor.id,20,3600);
@@ -37,7 +54,7 @@ export function settingsRouter(pool:Pool){
  });
  router.post('/delivery-settings/provider',async(req,res)=>{
   const {channel,to}=z.object({channel:z.enum(['email','sms']),to:z.string().trim().min(1).max(254).optional()}).strict().parse(req.body);
-  if(!res.locals.user.superUser||!enabled(channel))throw new HttpError(403,'disabled','Requires super admin and allowlist mode.');
+  if(!res.locals.user.superUser||!enabled(channel))throw new HttpError(403,'disabled','Sign in at /superass and set '+channel.toUpperCase()+'_DELIVERY_MODE=allowlist with APP_MODE=test in the worker.');
   if(to&&!allowed(channel,to))throw new HttpError(422,'recipient','Use a recipient on the server allowlist.');
   await audit(pool,res.locals.user.id,to?'provider.sample':'provider.check',channel);
   if(!to)return res.json({message:await provider(pool,channel)});

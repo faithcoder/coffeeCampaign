@@ -6,7 +6,8 @@ const defaults:Config[]=[
  {channel:'sms',revision:0,configured:false,sender:'Hosting.com',provider:'BulkSMSBD',endpoint:'https://bulksmsbd.net/api/smsapi'}
 ];
 
-function Channel({config,api}:{config:Config;api:Api}){
+type Access={manage:boolean;superUser:boolean;email:boolean;sms:boolean;keyReady:boolean};
+function Channel({config,api,access}:{config:Config;api:Api;access:Access}){
  const [saved,setSaved]=useState(config),[busy,setBusy]=useState(false),[message,setMessage]=useState('');
  const email=saved.channel==='email';
  const [dirty,setDirty]=useState(false);
@@ -34,7 +35,8 @@ function Channel({config,api}:{config:Config;api:Api}){
  }
  return <article className="history">
   <h3>{email?'SMTP email':'SMS gateway'}</h3>
-  <form inert={busy} onChange={()=>{setDirty(true);setMessage('')}} autoComplete="off" onSubmit={async e=>{
+  <p>{access[saved.channel]?'Allowlisted recipients only':'Local inbox only'}</p>
+  <form inert={busy||!access.manage} onChange={()=>{setDirty(true);setMessage('')}} autoComplete="off" onSubmit={async e=>{
    e.preventDefault();
    const form=e.currentTarget,fields=new FormData(form);
    const data={channel:saved.channel,revision:saved.revision,secret:fields.get('secret'),sender:fields.get('sender'),
@@ -59,11 +61,13 @@ function Channel({config,api}:{config:Config;api:Api}){
    <small>Use BulkSMSBD with https://bulksmsbd.net/api/smsapi. Enter a fresh key below.</small></>}
    <label>{email?'Sender email':'Sender ID'}<input type={email?'email':'text'} name="sender" required defaultValue={saved.sender}/></label>
    <label>{email?'SMTP password':'SMS API key'}<input name="secret" type="password" autoComplete="new-password" required={!saved.configured} placeholder={saved.configured?'Saved · leave blank to keep':'Enter credential'}/></label>
-   <button disabled={busy}>Save {email?'email':'SMS'} settings</button>
+   <button disabled={busy||!access.manage}>Save {email?'email':'SMS'} settings</button>
    {saved.configured&&<button type="button" className="quiet" disabled={busy||dirty} onClick={check}>Check saved {email?'email':'SMS'} locally</button>}
    {saved.configured&&<button type="button" className="quiet" disabled={busy||dirty} onClick={sample}>Queue sample {email?'email':'SMS'}</button>}
   </form>
-  {saved.configured&&<>
+  {dirty&&<small>Save changes before testing.</small>}
+  {saved.configured&&access.superUser&&!access[saved.channel]&&<p>For external checks, set {saved.channel.toUpperCase()}_DELIVERY_MODE=allowlist in Enhance and restart the worker.</p>}
+  {saved.configured&&access.superUser&&access[saved.channel]&&<>
    <button disabled={busy||dirty} className="quiet" onClick={()=>remote(false)}>{email?'Test SMTP connection':'Check SMS balance'}</button>
    <label>Approved test {email?'email':'mobile number'}<input value={recipient} type={email?'email':'tel'} onChange={e=>setRecipient(e.target.value)}/></label>
    <button disabled={busy||dirty||!recipient.trim()} onClick={()=>remote(true)}>Send test {email?'email':'SMS'}</button>
@@ -74,11 +78,15 @@ function Channel({config,api}:{config:Config;api:Api}){
 
 export function DeliverySettings({api}:{api:Api}){
  const [items,setItems]=useState<Config[]>(),[error,setError]=useState('');
- useEffect(()=>{api('/admin/delivery-settings').then(setItems).catch(e=>setError(e.message))},[api]);
+ const [access,setAccess]=useState<Access>();
+ useEffect(()=>{Promise.all([api('/admin/delivery-settings'),api('/admin/delivery-settings/access')])
+  .then(([items,access])=>{setItems(items);setAccess(access)}).catch(e=>setError(e.message))},[api]);
  return <>
   <p>Local by default. Provider checks and real test messages require super admin access and server allowlist mode. Local previews never leave the application.</p>
   {error&&<p role="alert">{error}</p>}
-  {items&&defaults.map(d=><Channel key={d.channel} config={items.find(i=>i.channel===d.channel)??d} api={api}/>)}
+  {access&&!access.superUser&&<p role="status">{access.manage?'Local previews available.':'Settings are read-only.'} For provider access, sign out and sign in at /superass.</p>}
+  {access&&!access.keyReady&&<p className="error" role="alert">Check TEST_ENCRYPTION_KEY in Enhance. Restore the original 64-character hexadecimal key.</p>}
+  {items&&access&&defaults.map(d=><Channel access={access} key={d.channel} config={items.find(i=>i.channel===d.channel)??d} api={api}/>)}
   <details><summary>Example messages</summary>
    <p>Voucher ready · Check Integrations for the email sender. The Test Inbox version includes the coupon code and sign-in link.</p>
    <p>SMS verification codes always use the required Hosting.com OTP format.</p><Templates api={api}/>

@@ -121,7 +121,7 @@ test('Test admin requires a valid single-use inbox OTP and loses access when the
  }finally{process.env=prior;await h.close()}
 });
 
-test('Owner password plus single-use OTP grants exclusive staff creation',{skip:process.env.DISPOSABLE_OWNER_TEST!=='yes'},async()=>{
+test('Owner password alone grants exclusive staff creation',{skip:process.env.DISPOSABLE_OWNER_TEST!=='yes'},async()=>{
  const h=await harness();
  try{
   const {addStaff,owner}=await import('../server/staff.js');
@@ -129,12 +129,32 @@ test('Owner password plus single-use OTP grants exclusive staff creation',{skip:
   await addStaff(h.db,{email:owner,password});
   const login=await h.call('/auth/password',{email:owner,password,superLogin:true});
   assert.equal(login.status,200);
-  assert.equal(login.cookie,'');
-  const challengeId=login.data.challengeId,code=await h.code('otp:'+challengeId);
-  const verified=await h.call('/auth/verify',{challengeId,code});
-  assert.equal(verified.status,200);
-  assert.equal((await h.call('/auth/verify',{challengeId,code})).status,401);
-  const session={cookie:verified.cookie,csrf:verified.data.csrf};
+  assert.ok(login.cookie);
+  assert.equal(login.data.challengeId,undefined);
+  assert.equal((await rows(h.db,'SELECT id FROM otp_challenges WHERE email=?',[owner])).length,0);
+  assert.equal((await h.call('/auth/password',{email:owner,password,superLogin:false})).status,401);
+  assert.equal((await h.call('/auth/password',{email:owner,password:randomUUID(),superLogin:true})).status,401);
+  const session={cookie:login.cookie,csrf:login.data.csrf};
+  const access=await h.call('/admin/delivery-settings/access',undefined,session);
+  assert.equal(access.data.manage,true);
+  assert.equal(access.data.superUser,true);
+  const regular=await h.session((await h.user('admin')).id);
+  assert.equal((await h.call('/admin/delivery-settings/access',undefined,regular)).data.manage,false);
+  assert.equal((await h.call('/admin/delivery-settings',{},regular)).status,403);
+  const key=process.env.TEST_ENCRYPTION_KEY;
+  const sms={channel:'sms',provider:'BulkSMSBD',sender:'Hosting.com',secret:'fake',revision:0};
+  try{
+   delete process.env.TEST_ENCRYPTION_KEY;
+   const failure=await h.call('/admin/delivery-settings',sms,session);
+   assert.equal(failure.data.error,'encryption_key');
+  }finally{process.env.TEST_ENCRYPTION_KEY=key}
+  for(const input of [sms,{channel:'email',host:'mail.example.org',port:587,tls:'STARTTLS',username:'test@example.org',sender:'test@example.org',secret:'fake',revision:0}]){
+   const existing=(await h.call('/admin/delivery-settings',undefined,session)).data.find((item:any)=>item.channel===input.channel);
+   const saved=await h.call('/admin/delivery-settings',{...input,revision:existing?.revision??0},session);
+   assert.equal(saved.status,200);
+   const checked=await h.call('/admin/delivery-settings/check',{channel:input.channel,revision:saved.data.revision},session);
+   assert.equal(checked.status,200);
+  }
   assert.equal((await h.call('/admin/users',{email,password},session)).status,201);
   const staff=await h.call('/auth/password',{email,password,superLogin:false});
   assert.equal(staff.status,200);

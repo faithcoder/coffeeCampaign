@@ -18,14 +18,14 @@ npm run migrate && node --import tsx scripts/setup-owner.ts
 
 Run owner setup once. It generates a reusable password for abdullah.alarif@hosting.com and prints it once. Save it privately. If this address already exists, setup stops without replacing the account. Do not run seed on the deployed database.
 
-- Open /superass and submit the owner email and password. Each login also needs a five-minute, single-use code. In local mode use the same SSH session and run `npm run inbox -- abdullah.alarif@hosting.com` after requesting it.
+- Open /superass and submit the owner email and password. The owner signs in with a password only. Keep this unique generated password in a password manager.
 - Use Settings → Add Users within 15 minutes of sign-in to create administrators with individual passwords of 12–128 characters. They sign in at /staff. Existing OTP staff accounts can select Use a verification code. The seeded demo exception does not affect owner authentication.
 - Customers use / and partners use /partner. Partners → Team access shows invitation status and expiry. Copy or resend a pending link within 48 hours. The recipient must verify the invited email.
 - Verify /api/ready after migration. Leave LOCAL_DEMO_ADMIN=false on Enhance.
 
 ### Optional external tests
 
-Both channels default to local. Save provider settings as the owner before enabling external tests. Keep the owner email local until SMTP works. Use a dedicated approved test recipient first. Use the same environment in SSH and Enhance. Restart after changes.
+Both channels default to local. Save provider settings as the owner before enabling external tests. Use a dedicated approved test recipient first. Use the same environment in SSH and Enhance. Restart after changes.
 
 ```dotenv
 APP_MODE=test
