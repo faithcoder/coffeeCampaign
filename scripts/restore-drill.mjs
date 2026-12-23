@@ -7,6 +7,7 @@ import {cp,readFile,writeFile,mkdtemp,rm,mkdir,symlink} from 'node:fs/promises';
 import {setTimeout as delay} from 'node:timers/promises';
 import mysql from 'mysql2/promise';
 
+import {authDrill} from './laravel-auth-drill.mjs';
 import {previousBuild} from './release.mjs';
 import path from 'node:path';
 
@@ -81,7 +82,7 @@ try{
  }
  if(!connection)throw new Error('Temporary MySQL socket unavailable');
  try{
-  for(const schema of isolated?['original','restored','regression']:['original','restored'])await connection.query('CREATE DATABASE ?? CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_as_cs',[schema]);
+  for(const schema of isolated?['original','restored','regression','coffee_test']:['original','restored'])await connection.query('CREATE DATABASE ?? CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_as_cs',[schema]);
  }finally{await connection.end()}
  app('scripts/release-smoke.mjs','original',process.cwd(),['--unmigrated']);
  app('scripts/migrate.ts');app('scripts/seed-domain.ts');app('scripts/browser-check.ts');app('server/worker.ts');
@@ -158,6 +159,12 @@ try{
   await symlink(path.resolve('node_modules'),workspace+'/node_modules','dir');
   const options={cwd:workspace,env:{...env,TEST_DATABASE_URL:'mysql://root@localhost/regression',
    TEST_STORAGE_ROOT:root+'/regression'},encoding:'utf8',stdio:['ignore','pipe','inherit']};
+  if (verifyLaravel) {
+   const auth = {...options,env:{...options.env,TEST_DATABASE_URL:'mysql://root@localhost/coffee_test',TEST_STORAGE_ROOT:`${root}/auth`}};
+   run('npm',['run','migrate'],auth);
+   run('npm',['run','seed'],auth);
+   await authDrill(auth, root);
+  }
   for(const task of ['migrate','seed','test','test:db','test:browser:demo','test:browser','test:browser:phase3','test:browser:phase6']){
    const result=run('npm',['run',task],options);
    console.log(task,result.match(/# pass [0-9]+/)?.[0]??result.trim().split('\n').at(-1));

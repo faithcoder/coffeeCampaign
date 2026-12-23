@@ -3,13 +3,13 @@ import {randomUUID,randomBytes,randomInt} from 'node:crypto';
 import type {AddressInfo} from 'node:net';
 import {mkdir} from 'node:fs/promises';
 import {openDatabase} from '../server/db.js';
-import {createApp} from '../server/app.js';
+import {browserApp} from './browser-app.js';
 import {rows} from '../server/sql.js';
 import {encrypt,totp} from '../server/mfa.js';
 import {runTestWorker} from '../server/deliveries.js';
 
 const db=openDatabase();process.env.TRUSTED_PROXY_CIDRS='127.0.0.0/8';
-const server=createApp(db).listen(0,'127.0.0.1');await new Promise<void>(r=>server.once('listening',r));
+const server=browserApp(db).listen(0,'127.0.0.1');await new Promise<void>(r=>server.once('listening',r));
 const base=`http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 const browser=await chromium.launch({headless:true});const page=await browser.newPage({viewport:{width:390,height:844},extraHTTPHeaders:{'X-Forwarded-For':`198.19.${randomInt(1,255)}.${randomInt(1,255)}`}});
 page.setDefaultTimeout(10000);const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));
