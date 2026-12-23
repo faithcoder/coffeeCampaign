@@ -16,7 +16,7 @@ Proxy / to port 3001. Use the deployed repository root (~/deploys/current) for n
 
 ## First installation (manual clone)
 
-As the website user, select Node 22.12 or newer in the 22.x series. Create a fresh local MariaDB 11.8 or MySQL 8 database and a dedicated user with migration rights on this database. The following commands assume a checkout in the website user's home directory.
+As the website user, select Node 22.12 or newer in the 22.x series. Create a fresh local MariaDB 11.8 database and a dedicated user with migration rights on this database. The following commands assume a checkout in the website user's home directory.
 
 ```sh
 cd ~
@@ -59,14 +59,14 @@ Open /dashboard with ayesha@example.test and /staff in a separate browser sessio
 
 Search for Garden Coffee Banani, select the matching address, enter a bill and request approval. Run `npm run inbox` privately and check the shop SMS for the customer name, phone and POS code. Compare the cashier queue, customer screen and approved receipt. The shop receives the verified customer number when available, otherwise the invoice number marked unverified or a phone unavailable notice.
 
-For upgrades, back up MySQL and private storage first. Pause writes and the worker, update the checkout, install dependencies, build, migrate and run the checks again. Restart the app and worker schedule. See [operations](operations.md) for rollback procedures.
+For upgrades, back up MariaDB and private storage first. Pause writes and the worker, update the checkout, install dependencies, build, migrate and run the checks again. Restart the app and worker schedule. See [operations](operations.md) for rollback procedures.
 
 ## MariaDB on Enhance
 
-Use a dedicated empty MariaDB database with utf8mb4 and InnoDB. Check the actual version with `SELECT VERSION();`. The local compatibility target is MariaDB 11.8.9. The existing mysql2 driver uses the same mysql:// URL scheme for both engines. For example, set `TEST_DATABASE_URL=mysql://USER:PASSWORD@HOST:3306/campaign1_test` with the exact names and host from Enhance. Percent-encode credentials. Leave TEST_DATABASE_SOCKET empty for TCP.
+Use a dedicated empty MariaDB database with utf8mb4 and InnoDB. Check the actual version with `SELECT VERSION();`. The Laravel branch is tested on MariaDB 11.8.10. The existing mysql2 driver uses the same mysql:// URL scheme for both engines. For example, set `TEST_DATABASE_URL=mysql://USER:PASSWORD@HOST:3306/campaign1_test` with the exact names and host from Enhance. Percent-encode credentials. Leave TEST_DATABASE_SOCKET empty for TCP.
 
 For a fresh site run `npm run migrate` from ~/deploys/current with the database environment available. Seed only a dedicated fictional Test database. Do not put seeding in the GitHub build command. Check /api/ready after restarting the worker. Use a separate disposable database for integration tests.
 
 The optional [MySQL baseline](../backups/mysql-schema-7a8437f.sql) contains schema and migration checksums at commit 7a8437f. It contains no customer records, credentials or uploads. To restore that baseline, import the SQL into an empty database only, then run `npm run migrate` for newer migrations. Never import over existing tables. Keep actual data dumps, keys and receipt backups private and outside Git. Existing populated databases need a separate backed-up data transfer and reconciliation before switching connections.
 
-The local MySQL provisioning and restore-drill scripts still target MySQL binaries. Use the MariaDB client or phpMyAdmin for the MariaDB schema import.
+Use the MariaDB client or phpMyAdmin for the MariaDB schema import. Run `npm run test:mariadb` on a development machine for the disposable MariaDB restore, Laravel and browser suites. For Laravel use `DB_CONNECTION=mariadb` and follow the [staging runbook](../DEPLOYMENT.md).

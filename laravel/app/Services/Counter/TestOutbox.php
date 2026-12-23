@@ -6,38 +6,20 @@ namespace App\Services\Counter;
 
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use RuntimeException;
+use App\Services\Delivery\Templates;
 
 final class TestOutbox
 {
-    private const TEMPLATES = [
-        'payout_statement' => 'Sign in to review your latest settlement. {url}',
-        'partner_invitation' => 'Verify your invited email to accept the branch assignment. This invitation expires in 48 hours. {url}',
-        'shop_verification' => '{name}, {phone}. Requested discount BDT {amount}.',
-        'verify_shop_phone' => 'Your Hosting.com OTP is {code}',
-        'redemption_success' => 'Your voucher was redeemed for BDT {amount}. Upload your receipt or review the visit. {url}',
-    ];
+    public function __construct(private Templates $templates)
+    {
+    }
 
     public function message(string $key, string $template, string $to, array $fields): void
     {
-        $saved = DB::table('delivery_templates')->where('name', $template)->first();
-        $default = self::TEMPLATES[$template];
-        $body = $template === 'verify_shop_phone' ? $default : ($saved->body ?? $default);
-        $replacements = [];
-        foreach ($fields as $field => $value) {
-            $placeholder = '{'.$field.'}';
-            if (str_contains($default, $placeholder) && substr_count($body, $placeholder) !== 1) {
-                throw new RuntimeException('Invalid delivery template');
-            }
-            $replacements[$placeholder] = $value;
-        }
-        $text = strtr($body, $replacements);
-        if ($template === 'shop_verification') {
-            $text .= ' POS voucher '.$fields['posCode'].'.';
-        }
-        $kind = in_array($template, ['verify_shop_phone','shop_verification'], true) ? 'sms' : 'email';
+        $name = $template === 'login_otp' ? $fields['channel'].'_login' : $template;
+        [$kind, $text, $revision] = $this->templates->message($name, $fields);
         $this->enqueue($key, $kind, [
-            'to' => $to, 'template' => $template, 'message' => $text, 'templateRevision' => $saved->revision ?? 0,
+            'to' => $to, 'template' => $template, 'message' => $text, 'templateRevision' => $revision,
         ] + array_intersect_key($fields, array_flip(['url','code','posCode','intentId'])));
     }
 

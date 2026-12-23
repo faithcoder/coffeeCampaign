@@ -2,11 +2,11 @@
 
 [Laravel migration and Enhance staging checks](DEPLOYMENT.md) · [Existing Node.js Test site](docs/enhance.md)
 
-The Laravel migration is in progress. Keep using the existing Node.js runtime for the React dashboards. Laravel provides opt-in Test authentication, campaign management, voucher issuance, customer voucher reads, partner and branch management, QR codes, cashier redemption, receipt review, partner statements and simulated payouts against isolated MySQL. The combined drill runs the existing React dashboards with those routes on Laravel and the remaining routes on Node.
+The Laravel migration is in progress. Keep using the existing Node.js runtime for the React dashboards. Laravel provides opt-in Test authentication, campaign management, voucher issuance, customer voucher reads, partner and branch management, QR codes, cashier redemption, receipt review, partner statements, simulated payouts, delivery settings, templates, logs, reminders and a local Test worker against MariaDB. The combined drill runs the existing React dashboards with those routes on Laravel and the remaining routes on Node.
 
 The Upmind team submits eligible invoice data to our inbound `POST /api/integrations/upmind/vouchers` endpoint. Laravel performs no billing API lookup. See [the Test routing and eligibility rules](DEPLOYMENT.md#campaigns-and-inbound-invoices).
 
-A local Test implementation built with React, TypeScript, Express and MariaDB or MySQL. No Docker, hosted database, unrestricted messaging, billing mutations or automatic payouts. Live mode deliberately refuses startup while release gates remain open.
+A local Test implementation built with React, TypeScript, Express and MariaDB. No Docker, hosted database, unrestricted messaging, billing mutations or automatic payouts. Live mode deliberately refuses startup while release gates remain open.
 
 ## Enhance deployment and staff access
 
@@ -72,12 +72,12 @@ Open http://127.0.0.1:3001. The server is bound to loopback only.
 
 ## Setup
 
-Verified development runtime: Node 22.23.0, npm 10.9.8, MySQL 8.4.13.1 on macOS ARM64. Versions are locked in package-lock.json.
+Verified development runtime: Node 22.23.0, npm 10.9.8, MariaDB 11.8.10 on macOS ARM64. Versions are locked in package-lock.json.
 
 ```sh
 npm ci
 npm run setup
-# Configure .env for a dedicated local MySQL Test database and private storage.
+# Configure .env for a dedicated local MariaDB Test database and private storage.
 npm run migrate
 npm run seed
 npm run dev
@@ -90,7 +90,7 @@ npm run build
 npm start
 ```
 
-Set `APP_URL` to the browser-facing origin when testing generated login links. Development defaults to port 5173; the built preview uses port 3001. On this machine MySQL uses `/tmp/mysql.sock`; set `TEST_DATABASE_SOCKET` to your server's actual socket, or configure a verified TLS connection before using TCP on another host. Never reuse the Test database/user/keys for Live.
+Set `APP_URL` to the browser-facing origin when testing generated login links. Development defaults to port 5173; the built preview uses port 3001. For local socket access set `TEST_DATABASE_SOCKET` to your server's actual socket, or configure a verified TLS connection before using TCP on another host. Never reuse the Test database/user/keys for Live.
 
 `provision-local-db.mjs` is a one-time helper for a freshly installed local MySQL server with an empty root password. It is **not** a general-purpose database reset script. It creates `campaign_test`, stores random credentials privately, and sets the fresh root password. Do not rerun it on an existing server. The supplied environment is already provisioned.
 
@@ -179,7 +179,7 @@ Apply migration 040 with `npm run migrate` and build with `npm run build`. Start
 
 See [operations](docs/operations.md) for recovery and rollback details.
 
-For routine regression checks, run `npm run build` followed by `npm run test:isolated`. This keeps new test accounts, OTPs, screenshots and simulated failures out of the preview. See [local rollback and recovery](docs/operations.md#rehearse-compatible-application-rollback) for prerequisites and release archive commands.
+For the Enhance migration, run `npm run build` followed by `npm run test:mariadb`. See the [Laravel Test worker and handover](DEPLOYMENT.md#delivery-settings-and-test-worker). This keeps new test accounts, OTPs, screenshots and simulated failures out of the preview. See [local rollback and recovery](docs/operations.md#rehearse-compatible-application-rollback) for prerequisites and release archive commands.
 
 In Admin → Settings, save fictional SMTP or SMS credentials and use the local check to verify decryption and sample rendering. The [protocol checks](docs/operations.md#local-email-and-sms-checks) require development dependencies and OpenSSL with `req -addext` support. External delivery is off by default.
 

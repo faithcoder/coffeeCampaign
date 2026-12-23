@@ -3,6 +3,13 @@
 declare(strict_types=1);
 
 return [
+    'delivery' => env('CAMPAIGN_DELIVERY_ENABLED', false),
+    'worker' => env('CAMPAIGN_WORKER_ENABLED', false),
+    'smtp_host' => env('TEST_SMTP_HOST'),
+    'checks' => [
+        'email' => env('EMAIL_DELIVERY_MODE') === 'allowlist',
+        'sms' => env('SMS_DELIVERY_MODE') === 'allowlist',
+    ],
     'finance' => env('CAMPAIGN_FINANCE_ENABLED', false),
     'counter' => env('CAMPAIGN_COUNTER_ENABLED', false),
     'management' => env('CAMPAIGN_MANAGEMENT_ENABLED', false),

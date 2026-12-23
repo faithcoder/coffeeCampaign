@@ -9,15 +9,24 @@ use RuntimeException;
 
 final class CampaignSchema
 {
+    public static function connection(): array
+    {
+        $driver = config('database.default');
+        if (!in_array($driver, ['mariadb', 'mysql'], true)) {
+            return [];
+        }
+        return config('database.connections.'.$driver, []);
+    }
+
     public function verify(): void
     {
-        $db = config('database.connections.mysql');
+        $db = self::connection();
         $schemas = app()->environment('testing')
             ? ['restored', 'coffee_test']
             : (app()->environment('staging') ? ['coffee_staging'] : ['coffee_development']);
         if (!app()->environment(['local', 'testing', 'staging'])
             || config('campaign.mode') !== 'test'
-            || config('database.default') !== 'mysql'
+            || !$db
             || !empty($db['url'])
             || !in_array($db['host'], ['127.0.0.1', 'localhost', '::1'], true)
             || !in_array($db['database'], $schemas, true)) {

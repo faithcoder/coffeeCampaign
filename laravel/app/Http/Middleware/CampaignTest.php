@@ -27,7 +27,7 @@ final class CampaignTest
         $enabled = config($inbound ? 'campaign.intake' : 'campaign.auth');
         if ($enabled !== true || config('app.debug')
             || !in_array(config('campaign.email_owner'), ['app','upmind'], true)
-            || config('database.connections.mysql.database') === 'restored'
+            || (CampaignSchema::connection()['database'] ?? null) === 'restored'
             || strlen((string)config('campaign.signing')) < 32
             || (!$inbound && !preg_match('/^[a-f0-9]{64}$/D', (string)config('campaign.encryption')))
             || (app()->environment('staging') && !str_starts_with($origin, 'https://'))) {

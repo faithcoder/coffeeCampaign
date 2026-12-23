@@ -11,7 +11,7 @@ final class Catalog
 {
     public static function dates(array $data): array
     {
-        foreach (['starts_at','ends_at','created_at','paid_at','updated_at','expires_at'] as $key) {
+        foreach (['starts_at','ends_at','created_at','paid_at','next_run','lease_until','started_at','finished_at','retry_at','updated_at','expires_at'] as $key) {
             if (isset($data[$key])) {
                 $data[$key] = CarbonImmutable::parse($data[$key], 'UTC')->toISOString(false);
             }
@@ -22,6 +22,10 @@ final class Catalog
     public function admin(string $section, array $params): array
     {
         [$source, $fields, $priority] = match ($section) {
+            'deliveries' => [
+                DB::table('delivery_outbox')->select('id', 'delivery_key', 'kind', 'state', 'attempts', 'next_run', 'last_error', 'created_at'),
+                [], null,
+            ],
             'receipts' => [
                 DB::table('receipts as rc')->join('redemptions as r', 'r.id', '=', 'rc.redemption_id')
                     ->join('vouchers as v', 'v.id', '=', 'r.voucher_id')->join('partners as p', 'p.id', '=', 'r.partner_id')
@@ -34,7 +38,7 @@ final class Catalog
             'payouts' => [
                 DB::table('payout_batches as b')->join('partners as p', 'p.id', '=', 'b.partner_id')
                     ->leftJoin('payment_proofs as pr', 'pr.batch_id', '=', 'b.id')->leftJoin('payout_items as i', 'i.batch_id', '=', 'b.id')
-                    ->groupBy('b.id', 'p.name', 'pr.transfer_date')
+                    ->groupBy('b.id', 'b.partner_id', 'b.state', 'b.external_reference', 'b.method', 'b.paid_at', 'b.created_at', 'p.name', 'pr.transfer_date')
                     ->selectRaw('b.*,p.name AS partner,pr.transfer_date,COUNT(i.redemption_id) AS allocated_rows,
                         COALESCE(SUM(i.amount_poisha),0)/100 AS allocated_bdt'),
                 ['partner', 'external_reference', 'method'], 'reserved',
@@ -42,7 +46,7 @@ final class Catalog
             'partners' => [
                 DB::table('partners as p')->leftJoin('outlets as o', function ($join) {
                     $join->on('p.id', '=', 'o.partner_id')->where('o.archived', 0);
-                })->where('p.archived', 0)->groupBy('p.id')
+                })->where('p.archived', 0)->groupBy('p.id', 'p.name', 'p.created_at')
                     ->selectRaw('p.id,p.name,p.created_at,COUNT(o.id) AS branches,COALESCE(SUM(o.active),0) AS active'),
                 ['name'], null,
             ],
