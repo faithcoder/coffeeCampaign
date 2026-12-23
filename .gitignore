@@ -12,3 +12,11 @@ hosting-vouchers/
 docs/screenshots/
 docs/unslop-main/
 docs/unslop-main.zip
+
+/laravel/vendor/
+/laravel/.phpunit.cache/
+/laravel/.phpunit.result.cache
+
+/laravel/storage/*.key
+/laravel/storage/framework/testing/
+/laravel/public/hot

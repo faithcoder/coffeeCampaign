@@ -1,0 +1,20 @@
+{
+    "name": "faithcoder/coffee-campaign",
+    "type": "project",
+    "require": {
+        "php": "^8.4",
+        "ext-pdo_mysql": "*",
+        "laravel/framework": "^13.0"
+    },
+    "require-dev": {
+        "laravel/pint": "^1.24",
+        "phpunit/phpunit": "^12.5"
+    },
+    "autoload": {
+        "psr-4": {"App\\": "app/"}
+    },
+    "config": {
+        "platform": {"php": "8.4.0"},
+        "sort-packages": true
+    }
+}

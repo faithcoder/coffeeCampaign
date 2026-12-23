@@ -1,6 +1,8 @@
 # hosting.com Coffee & Food Campaign
 
-[Deploy the Test site on Enhance at campaign.eyhost.top](docs/enhance.md)
+[Laravel migration and Enhance staging checks](DEPLOYMENT.md) · [Existing Node.js Test site](docs/enhance.md)
+
+The Laravel migration is in progress. Keep using the existing Node.js runtime for the React dashboards. Laravel currently provides a read-only compatibility check against an isolated MySQL copy.
 
 A local Test implementation built with React, TypeScript, Express and MariaDB or MySQL. No Docker, hosted database, unrestricted messaging, billing mutations or automatic payouts. Live mode deliberately refuses startup while release gates remain open.
 

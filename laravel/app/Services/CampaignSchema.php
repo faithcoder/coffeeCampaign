@@ -1,0 +1,41 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services;
+
+use Illuminate\Support\Facades\DB;
+use RuntimeException;
+
+final class CampaignSchema
+{
+    public function verify(): void
+    {
+        $db = config('database.connections.mysql');
+        $schemas = app()->environment('testing')
+            ? ['restored', 'coffee_test']
+            : (app()->environment('staging') ? ['coffee_staging'] : ['coffee_development']);
+        if (!app()->environment(['local', 'testing', 'staging'])
+            || config('campaign.mode') !== 'test'
+            || config('database.default') !== 'mysql'
+            || !empty($db['url'])
+            || !in_array($db['host'], ['127.0.0.1', 'localhost', '::1'], true)
+            || !in_array($db['database'], $schemas, true)) {
+            throw new RuntimeException('Expected a local non-production campaign database.');
+        }
+
+        $files = glob(base_path('../migrations/*.sql'));
+        if (!$files || count($files) < 56) {
+            throw new RuntimeException('Incomplete campaign migration manifest.');
+        }
+
+        $applied = DB::table('schema_migrations')->pluck('checksum', 'name');
+        foreach ($files as $index => $file) {
+            $name = basename($file);
+            if (!str_starts_with($name, sprintf('%03d_', $index + 1))
+                || $applied->get($name) !== hash_file('sha256', $file)) {
+                throw new RuntimeException('Campaign schema mismatch.');
+            }
+        }
+    }
+}
