@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Application;
+use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
@@ -11,7 +12,9 @@ use Illuminate\Foundation\Configuration\Exceptions;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(api: __DIR__.'/../routes/api.php')
-    ->withMiddleware()
+    ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->trimStrings(except: ['pin', 'branch.pin']);
+    })
     ->withExceptions(function (Exceptions $exceptions): void {
         // SQL exceptions may contain raw outbox payloads, session tokens or contact data.
         $exceptions->report(function (QueryException $error): bool {

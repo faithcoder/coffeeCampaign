@@ -55,3 +55,5 @@ Route::middleware(CampaignTest::class)->group(function (): void {
         Route::post('/vouchers/{id}/action', [ManualVoucherController::class,'change'])->whereUuid('id');
     });
 });
+
+Route::middleware(CampaignTest::class)->group(__DIR__.'/counter.php');

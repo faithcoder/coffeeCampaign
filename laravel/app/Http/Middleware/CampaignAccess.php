@@ -16,14 +16,23 @@ final class CampaignAccess
     {
     }
 
-    public function handle(Request $request, Closure $next, string $scope): Response
+    public function handle(Request $request, Closure $next, string $scope, string $feature = 'management'): Response
     {
-        if (config('campaign.management') !== true) {
-            Access::reject(503, 'not_configured', 'Campaign management is disabled.');
+        if (config('campaign.'.$feature) !== true) {
+            Access::reject(503, 'not_configured', 'This Test feature is disabled.');
         }
         $actor = $this->sessions->current($request);
-        if ($scope !== 'own' && $actor->role !== 'admin') {
-            Access::reject(403, 'forbidden', 'Administrator access required.');
+        $allowed = match ($scope) {
+            'own' => ['admin', 'partner', 'customer'],
+            'admin', 'issue' => ['admin'],
+            'branch' => ['admin', 'partner'],
+            'partner' => ['partner'],
+            'customer' => ['customer'],
+            'counter' => ['customer', 'partner'],
+            default => [],
+        };
+        if (!in_array($actor->role, $allowed, true)) {
+            Access::reject(403, 'forbidden', 'Access denied.');
         }
         if ($scope === 'issue') {
             if (!$actor->recent) {

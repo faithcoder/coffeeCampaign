@@ -2,7 +2,7 @@
 
 [Laravel migration and Enhance staging checks](DEPLOYMENT.md) · [Existing Node.js Test site](docs/enhance.md)
 
-The Laravel migration is in progress. Keep using the existing Node.js runtime for the React dashboards. Laravel provides opt-in Test authentication, campaign management, voucher issuance and customer voucher reads against isolated MySQL. The combined drill runs the existing React dashboards with those routes on Laravel and the remaining routes on Node.
+The Laravel migration is in progress. Keep using the existing Node.js runtime for the React dashboards. Laravel provides opt-in Test authentication, campaign management, voucher issuance, customer voucher reads, partner and branch management, QR codes and cashier redemption against isolated MySQL. The combined drill runs the existing React dashboards with those routes on Laravel and the remaining routes on Node.
 
 The Upmind team submits eligible invoice data to our inbound `POST /api/integrations/upmind/vouchers` endpoint. Laravel performs no billing API lookup. See [the Test routing and eligibility rules](DEPLOYMENT.md#campaigns-and-inbound-invoices).
 

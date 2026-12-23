@@ -4,11 +4,11 @@
 
 The current React and Express application remains the only complete runtime. See [Enhance Test setup](docs/enhance.md) and [operations and recovery](docs/operations.md). Keep the current website and all its workers on their existing release. Disable any automatic branch deployment to that site before experimenting.
 
-Laravel defaults to **read-only staging checks** with two probes and an Artisan reconciliation command. Opt-in routes exercise authentication, campaign management and inbound voucher requests against a writable, isolated Test database. Keep the existing frontend, redemption APIs, delivery worker and other unmigrated routes on Node. Do not direct customer traffic, callbacks or production credentials to it.
+Laravel defaults to **read-only staging checks** with two probes and an Artisan reconciliation command. Opt-in routes exercise authentication, campaign management, inbound voucher requests, partner operations and redemption against a writable, isolated Test database. Keep the existing frontend, receipt review, payouts, delivery worker and other unmigrated routes on Node. Do not direct customer traffic, callbacks or production credentials to it.
 
 ## Validate a candidate
 
-Use Node 22.12 or later in the 22 series, PHP 8.4 or 8.5 with PDO MySQL and GD (JPEG, PNG and WebP), Composer 2, local MySQL server and client utilities, Playwright Chromium and Python 3 with hashlib.scrypt for legacy password compatibility. Run from a clean checkout with no production environment loaded.
+Use Node 22.12 or later in the 22 series, PHP 8.4 or 8.5 with PDO MySQL and GD (JPEG, PNG and WebP), Composer 2, local MySQL server and client utilities, Playwright Chromium and Python 3 with hashlib.scrypt for legacy password and branch PIN compatibility. Run from a clean checkout with no production environment loaded.
 
 ```sh
 python3 -I -c 'import hashlib; assert hasattr(hashlib, "scrypt")'
@@ -82,7 +82,7 @@ Use a private staging gateway and the isolated writable database from the authen
 1. Keep `APP_MODE=test`, `APP_DEBUG=false`, the database delivery mode in Test and all outbound providers disabled. Set the public Test dashboard origin in `APP_URL`. Use the same Test signing secret as the sender. No external billing URL or API token is needed.
 2. Add SELECT on campaign, outlet, invoice, voucher, user and contact tables, INSERT and UPDATE on campaigns, users, invoice_requests and vouchers, INSERT and DELETE on campaign_outlets, and INSERT on voucher_outlets. Retain the rehearsal privileges on audit_events, delivery_outbox, sessions and rate_limits. No new schema or DDL grants are required.
 3. Provide private persistent storage outside the document root. Link Laravel's `storage/app/private/banners` to the existing Test banners directory when sharing a Test dataset. Verify PHP GD supports all three formats, enable EXIF for JPEG orientation and allow 10 MiB uploads plus multipart overhead. Budget PHP memory for decoding up to 25 megapixels. Only the owning voucher account may read a banner through the application.
-4. Enable the required switches, rebuild cached configuration with `php artisan optimize` and inspect `php artisan route:list`. Forward only the exact method and path combinations in [routes/api.php](laravel/routes/api.php). In particular only GET on `/api/admin/partner-outlets` moves to Laravel. Keep branch writes on Node. Forward JSON bodies unchanged and preserve multipart boundaries for banner uploads. Use the same HTTPS origin for the browser and API.
+4. Enable the required switches, rebuild cached configuration with `php artisan optimize` and inspect `php artisan route:list`. Forward only the exact method and path combinations in [routes/api.php](laravel/routes/api.php). The campaign switch covers GET on `/api/admin/partner-outlets`. Keep branch writes on Node until the separate counter rehearsal below. Forward JSON bodies unchanged and preserve multipart boundaries for banner uploads. Use the same HTTPS origin for the browser and API.
 5. Check admin create, edit, state change and stale-revision rejection. Check that partners cannot edit campaigns, users see only their own vouchers, and custom invoice exceptions require a recent password-authenticated administrator and an audit reason. The API limits issuance, expiry and revocation to recent admin sessions. Confirm previously issued terms, value, percentage and expiry after an edit.
 6. Use a fictional eligible invoice for the signed POST. Expect 201 on first issuance, 200 with the original offer and expiry on retry, and 409 for another signed customer on the same invoice. A paused, missing, out-of-window or branchless automatic campaign produces 202. Repeating a pending request cannot approve it. Approve or reject it in Requests and repeat the POST to verify the final result. Inspect the private inbox and audit outcomes. The combined drill exercises two PHP processes against the same disposable database.
 
@@ -95,6 +95,18 @@ With `upmind`, the app queues no automatic ready email. The sender must replay a
 ### Campaign rollback
 
 Pause submissions and campaign edits. Save a paired database and private-storage backup. Reconcile invoice IDs, issued voucher codes and outbox keys before routing back. Disable the two Laravel switches, rebuild cached configuration and return the affected routes to the compatible Node release. Keep the same email owner. Retry the same invoice number and email for an uncertain result. Never erase a successful issuance or replay a payout during rollback.
+
+## Partner branches and cashier redemption
+
+Use the isolated Test site described above. Keep `CAMPAIGN_COUNTER_ENABLED=false` until these checks pass.
+
+1. Retain the authentication and campaign grants. Include SELECT on the tables below, delivery_templates and delivery_outbox. Add INSERT and UPDATE on partners, outlets, partner_invitations, outlet_phone_challenges and redemption_intents, INSERT on invitation_outlets, redemptions and settlement_entries, and DELETE on memberships. Use InnoDB. Keep a single Test worker with simulated delivery.
+2. Verify GD PNG output and run `python3 -I -c "import hashlib; assert callable(hashlib.scrypt)"` under the website account. PHP-FPM needs the same Python on its PATH and permission to run subprocesses. Keep the release's `laravel/tools` outside the document root. PIN creation and verification retain Node-compatible scrypt credentials regardless of the legacy password switch. If the helper cannot run, keep the entire counter group on Node.
+3. Set `CAMPAIGN_COUNTER_ENABLED=true` with Test authentication and campaign management enabled. Rebuild the cache with `php artisan optimize`. Forward the exact methods and paths in [counter.php](laravel/routes/counter.php) under `/api` together. Keep React paths including `/r/{code}` on the existing site. Forward only GET on `/api/redemptions` from that route family. Keep receipt uploads, evidence review, admin redemption reporting, payouts and background processing on Node. Never let both services handle a single write.
+4. Create a fictional partner and publish a branch. Test manager assignment, invitation acceptance, access removal, phone verification and PIN rotation. Print a QR code and verify it opens the configured HTTPS origin on a phone. Test branch search and manual entry with camera access denied.
+5. Request a ৳400 bill against a ৳500 voucher. Compare the short code on both screens and the simulated shop SMS. Confirm that another branch cannot read or approve it. Try a superseded request, then approve once by PIN or assigned cashier. Expect one redemption, ৳100 forfeited, ৳0 due and a ৳400 settlement held for evidence approval. Confirm one success message and, for an inbound invoice, one local simulated event. No external billing call occurs.
+
+For rollback, pause branch edits and new redemption requests. Let outstanding requests complete or expire for five minutes, then pause approvals and reconcile voucher state, redemption IDs, settlement entries and outbox keys. Return the full group to Node, disable the counter flag and refresh cached configuration. Check PIN compatibility, queue visibility and history before resuming. Preserve completed transactions.
 
 ## Rollback and release controls
 

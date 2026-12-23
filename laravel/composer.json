@@ -3,8 +3,10 @@
     "type": "project",
     "require": {
         "php": "^8.4",
+        "ext-gd": "*",
         "ext-pdo_mysql": "*",
         "brick/math": "1.0.0",
+        "endroid/qr-code": "^6.0",
         "laravel/framework": "^13.0",
         "spomky-labs/otphp": "^11.3"
     },

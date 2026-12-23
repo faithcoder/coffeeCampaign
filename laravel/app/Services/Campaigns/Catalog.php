@@ -22,6 +22,13 @@ final class Catalog
     public function admin(string $section, array $params): array
     {
         [$source, $fields, $priority] = match ($section) {
+            'partners' => [
+                DB::table('partners as p')->leftJoin('outlets as o', function ($join) {
+                    $join->on('p.id', '=', 'o.partner_id')->where('o.archived', 0);
+                })->where('p.archived', 0)->groupBy('p.id')
+                    ->selectRaw('p.id,p.name,p.created_at,COUNT(o.id) AS branches,COALESCE(SUM(o.active),0) AS active'),
+                ['name'], null,
+            ],
             'campaigns' => [
                 DB::table('campaigns')->select('id', 'name', 'offer', 'state', 'percent_bps', 'face_poisha', 'starts_at', 'ends_at', 'validity_days', 'created_at'),
                 ['name','offer'], 'active',
@@ -48,7 +55,7 @@ final class Catalog
                     }
                 });
             }
-            if (!empty($params['status'])) {
+            if ($priority && !empty($params['status'])) {
                 $query->where('state', $params['status']);
             }
             $total = $query->count();
@@ -57,9 +64,17 @@ final class Catalog
         } else {
             $query->limit(200);
         }
-        $items = $query->orderByRaw('(state = ?) DESC', [$priority])->orderByDesc('created_at')
+        if ($priority) {
+            $query->orderByRaw('(state = ?) DESC', [$priority]);
+        }
+        $items = $query->orderByDesc('created_at')
             ->orderByDesc('id')->get()->map(fn ($item) => self::dates((array)$item))->all();
         return isset($current) ? compact('items', 'total', 'current') : $items;
+    }
+
+    public static function posCode(int $number): string
+    {
+        return 'HC-'.str_pad(strtoupper(base_convert((string)$number, 10, 36)), 4, '0', STR_PAD_LEFT);
     }
 
     public function owned(string $userId): array
@@ -78,7 +93,7 @@ final class Catalog
                 o.name,o.address,o.opens_at,o.closes_at,o.latitude,o.longitude,p.name AS partner_name")
             ->get()->groupBy('voucher_id');
         return $vouchers->map(function ($voucher) use ($branches) {
-            $voucher->pos_code = 'HC-'.str_pad(strtoupper(base_convert((string)$voucher->pos_number, 10, 36)), 4, '0', STR_PAD_LEFT);
+            $voucher->pos_code = self::posCode($voucher->pos_number);
             $voucher->outlets = $branches->get($voucher->id, collect())->map(function ($branch) {
                 unset($branch->voucher_id);
                 return $branch;
