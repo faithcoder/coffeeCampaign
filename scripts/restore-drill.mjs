@@ -11,6 +11,7 @@ import {previousBuild} from './release.mjs';
 import path from 'node:path';
 
 const isolated=process.argv[2]==='--isolated';
+const verifyLaravel=isolated && process.argv.includes('--laravel');
 const previous=process.argv[2]==='--rollback'?await previousBuild(process.argv[3]):null;
 process.umask(0o077);
 const root=await mkdtemp('/tmp/coffee-drill-');
@@ -99,11 +100,11 @@ try{
  assert.deepEqual(await snapshot('restored'),before);
  if(previous){
   app(path.resolve('scripts/release-smoke.mjs'),'restored',previous);
-  assert.match(app('dist/server/worker.js','restored',previous),/Processed 0 jobs/);
+  assert.match(app('dist/server/worker.js','restored',previous),/Processed 0 (?:Test )?jobs/);
   assert.deepEqual(await snapshot('restored'),before);
  }
  app('scripts/release-smoke.mjs','restored');
- for(let pass=0;pass<2;pass++)assert.match(app('dist/server/worker.js','restored'),/Processed 0 jobs/);
+ for(let pass=0;pass<2;pass++)assert.match(app('dist/server/worker.js','restored'),/Processed 0 (?:Test )?jobs/);
  assert.deepEqual(await snapshot('restored'),before);
  assert.deepEqual(JSON.parse(app('dist/server/check-operations.js','restored')).alerts,[]);
  if(isolated){
@@ -115,6 +116,33 @@ try{
    await operator.query("CREATE USER 'cafe_check'@'localhost' IDENTIFIED BY ?",[password]);
    await operator.query("GRANT SELECT ON restored.* TO 'cafe_check'@'localhost'");
   }finally{await operator.end()}
+  if (verifyLaravel) {
+   const verify = () => run('php', ['artisan', 'campaign:verify'], {
+    cwd: path.resolve('laravel'),
+    encoding: 'utf8',
+    env: {
+     ...env, APP_CONFIG_CACHE: `${root}/unused.php`, APP_ENV: 'testing', APP_DEBUG: 'false', APP_KEY: `base64:${randomBytes(32).toString('base64')}`,
+     DB_CONNECTION: 'mysql', DB_HOST: 'localhost', DB_SOCKET: socketPath, DB_DATABASE: 'restored',
+     DB_USERNAME: 'cafe_check', DB_PASSWORD: password, LOG_CHANNEL: 'stderr'
+    }
+   });
+   assert.match(verify(), /Schema verified[.] Matched 1 redemptions[.]/);
+   // Only the disposable restored copy is mutated. Laravel retains SELECT-only access.
+   const fixture = await mysql.createConnection({socketPath, user: 'root', database: 'restored'});
+   try {
+    await fixture.query('UPDATE settlement_entries SET payable_poisha = payable_poisha + 1');
+    assert.throws(verify, {status: 1});
+    await fixture.query('UPDATE settlement_entries SET payable_poisha = payable_poisha - 1');
+    const [[migration]] = await fixture.query('SELECT name, checksum FROM schema_migrations ORDER BY name LIMIT 1');
+    await fixture.execute('UPDATE schema_migrations SET checksum = ? WHERE name = ?', ['0'.repeat(64), migration.name]);
+    assert.throws(verify, {status: 1});
+    await fixture.execute('UPDATE schema_migrations SET checksum = ? WHERE name = ?', [migration.checksum, migration.name]);
+    assert.match(verify(), /Schema verified/);
+   } finally {
+    await fixture.end();
+   }
+   console.log('Laravel verified the restored schema and paid redemption with SELECT-only access.');
+  }
   const staging=run(process.execPath,['scripts/enhance-check.mjs'],{encoding:'utf8',env:{
    ...env,APP_URL:'https://campaign.eyhost.top',NODE_ENV:'production',LOCAL_DEMO_ADMIN:'false',
    HOST:'0.0.0.0',PORT:'3001',TRUSTED_PROXY_CIDRS:'127.0.0.1/32',

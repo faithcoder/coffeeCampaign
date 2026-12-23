@@ -256,3 +256,15 @@ The isolated browser test used 100 locations and checked reload, filtering, pagi
 The redemption screen filters eligible branches by partner, name, code and address. Search results show locations and available distances. The shop SMS includes the short POS code, customer name and full verified number, with an explicitly unverified invoice fallback. The template preview uses fictional details.
 
 Added setup:enhance, check:enhance and docs/enhance.md for campaign.eyhost.top. The build, 27 unit tests, 17 database scenarios, four Chromium suites and 54-migration restore passed. Enhance preflight passed against the isolated restored database. The separate local development queue reported 60 failed deliveries and overdue work. The subdomain did not resolve during verification. External delivery and hosted deployment remain unverified.
+
+## Laravel migration · first staging check
+
+Started feature/laravel-migration from 9515509. Existing web, server and SQL migrations remain unchanged. Laravel 13 under laravel/ uses Composer dependencies resolved for PHP 8.4. Only liveness, schema readiness and read-only voucher settlement verification are implemented. See [the staging runbook](../DEPLOYMENT.md). Continue serving all customer traffic from the existing application.
+
+The Artisan campaign:verify command compares SQL migration checksums and recalculates original redemptions using the issued voucher's face and percentage. It does not approve receipts, trigger a payout or change a ledger entry. The disposable restore drill verifies a matching paid redemption with a SELECT-only account, rejects a one-poisha discrepancy and a corrupted checksum, then verifies the restored fixture again.
+
+Local checks on PHP 8.5.3 included 12 PHPUnit tests with 29 assertions, Pint PSR-12, Composer audit, a clean no-dev install, platform checks and php artisan optimize. A loopback HTTP smoke test on the cached release returned 200 for health, 503 for readiness without DB credentials and 404 for private receipt access. The Node build and TypeScript checks passed.
+
+Next, implement proxy-aware request handling, persistent limits and authenticated session parity, including testing the legacy staff password transition and OTP boundaries. Then move campaign and Upmind work, dashboard APIs, redemption, receipts, payout and delivery jobs in tested increments. Keep one writer per workflow. PHP 8.4 execution, the actual Enhance host, ingress, external providers, DevOps pipeline and production recovery remain unverified. No production release is approved.
+
+The combined `npm run test:isolated -- --laravel` gate passed 32 Node unit tests, 18 database scenarios and all four Chromium suites after updating stale labels, partner login navigation and the branch eligibility assertion. Confirmed matching short POS codes in separate customer and cashier sessions. The restored database matched 56 migration records, table counts, two evidence hashes, the paid ledger and simulated callback. Two worker restarts processed zero jobs. Enhance Test preflight was local.
