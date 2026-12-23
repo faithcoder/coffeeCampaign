@@ -14,7 +14,7 @@ export function browserApp(db: Pool) {
   app.use((req, res, next) => {
     const migrated =
       /^\/api\/(?:auth\/|contacts(?:\/|$)|me$|logout$|vouchers(?:\/|$)|admin\/(?:campaigns(?:\/|$)|list\/(?:campaigns|requests|vouchers)$|issue-options$|integrations$|requests\/[^/]+\/decision$|customers(?:\/check-invoice)?$|vouchers(?:\/|$)))/;
-    const branches = req.method === 'GET' && req.path === '/api/admin/partner-outlets';
+    const branches = /^\/api\/(?:managed-outlets(?:\/|$)|outlets$|business\/|intents(?:\/|$)|partner\/pending$|redemptions$|admin\/(?:list\/partners$|partners(?:\/|$)|partner-(?:options|outlets|invitations|memberships)(?:\/|$)))/.test(req.path);
     if (!branches && !migrated.test(req.path)) return next();
     const headers = { ...req.headers };
     if (headers.origin === `http://${headers.host}`) headers.origin = process.env.APP_URL;
