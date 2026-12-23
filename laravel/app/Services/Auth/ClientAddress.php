@@ -1,0 +1,49 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\Auth;
+
+use Symfony\Component\HttpFoundation\IpUtils;
+
+final class ClientAddress
+{
+    private function normalized(string $value): ?string
+    {
+        $bytes = @inet_pton(trim($value));
+        if ($bytes === false) {
+            return null;
+        }
+        if (strlen($bytes) === 16 && str_starts_with($bytes, str_repeat("\0", 10)."\xff\xff")) {
+            $bytes = substr($bytes, 12);
+        }
+        return inet_ntop($bytes);
+    }
+
+    public function resolve(string $peer, string $forwarded, string $cidrs): string
+    {
+        $remote = $this->normalized($peer);
+        if (!$remote || !$cidrs || !$forwarded) {
+            return $remote ?? 'unknown';
+        }
+        $trusted = array_map('trim', explode(',', $cidrs));
+        foreach ($trusted as $range) {
+            [$network, $bits] = array_pad(explode('/', $range, 2), 2, '');
+            if (!filter_var($network, FILTER_VALIDATE_IP) || !ctype_digit($bits)
+                || (int)$bits < 1 || (int)$bits > (str_contains($network, ':') ? 128 : 32)) {
+                return $remote;
+            }
+        }
+        $current = $remote;
+        foreach (array_reverse(explode(',', $forwarded)) as $hop) {
+            if (!IpUtils::checkIp($current, $trusted)) {
+                break;
+            }
+            $current = $this->normalized($hop);
+            if (!$current) {
+                return $remote;
+            }
+        }
+        return $current;
+    }
+}

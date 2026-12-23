@@ -2,7 +2,7 @@
 
 [Laravel migration and Enhance staging checks](DEPLOYMENT.md) · [Existing Node.js Test site](docs/enhance.md)
 
-The Laravel migration is in progress. Keep using the existing Node.js runtime for the React dashboards. Laravel currently provides a read-only compatibility check against an isolated MySQL copy.
+The Laravel migration is in progress. Keep using the existing Node.js runtime for the React dashboards. Laravel provides read-only compatibility checks and opt-in Test sign-in against isolated MySQL. The combined drill runs the existing React dashboards with Laravel authentication and Node business APIs.
 
 A local Test implementation built with React, TypeScript, Express and MariaDB or MySQL. No Docker, hosted database, unrestricted messaging, billing mutations or automatic payouts. Live mode deliberately refuses startup while release gates remain open.
 

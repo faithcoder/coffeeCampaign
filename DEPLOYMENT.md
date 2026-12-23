@@ -4,13 +4,14 @@
 
 The current React and Express application remains the only complete runtime. See [Enhance Test setup](docs/enhance.md) and [operations and recovery](docs/operations.md). Keep the current website and all its workers on their existing release. Disable any automatic branch deployment to that site before experimenting.
 
-The Laravel project runs a separate **read-only staging check**. It exposes two probes and an Artisan reconciliation command. It cannot serve the dashboards, handle issuance, run deliveries or replace the application. Do not direct customer traffic, callbacks or production credentials to it.
+Laravel defaults to **read-only staging checks** with two probes and an Artisan reconciliation command. A separate opt-in mode exercises authentication against a writable, isolated Test database. It cannot serve the dashboards, handle issuance, run deliveries or replace the application. Do not direct customer traffic, callbacks or production credentials to it.
 
 ## Validate a candidate
 
-Use Node 22.12 or later in the 22 series, PHP 8.4 or 8.5 with PDO MySQL, Composer 2, local MySQL server and client utilities, and Playwright Chromium. Run from a clean checkout with no production environment loaded.
+Use Node 22.12 or later in the 22 series, PHP 8.4 or 8.5 with PDO MySQL, Composer 2, local MySQL server and client utilities, Playwright Chromium and Python 3 with hashlib.scrypt for legacy password compatibility. Run from a clean checkout with no production environment loaded.
 
 ```sh
+python3 -I -c 'import hashlib; assert hasattr(hashlib, "scrypt")'
 npm ci
 npm run build
 composer --working-dir=laravel install --no-interaction
@@ -49,6 +50,19 @@ curl -fsS "$STAGING_URL/api/ready"
 ```
 
 Expect test mode with liveEnabled false and readiness status ready. Health checks process availability only. Readiness checks the migration manifest on disk against the database. A 503 calls for checking the environment, database grants, connectivity and migration checksums. Rebuild configuration after changing environment settings. If reconciliation fails, compare original voucher terms, discount, customer due, forfeiture and settlement entries on the isolated copy. Never edit financial records to make a check pass.
+
+## Opt-in authentication rehearsal
+
+Keep the read-only checker on its own credentials. Use a separate isolated Test site and local MySQL instance for the following rehearsal. Never share accounts, cookies, signing secrets, encryption keys, data or workers with Live.
+
+1. Prepare a fictional writable copy called `coffee_staging` with the same schema. Grant the Laravel account SELECT on required campaign tables, INSERT on audit_events and delivery_outbox, SELECT/INSERT/UPDATE on rate_limits, users, contacts, memberships and both OTP challenge tables, UPDATE on partner_invitations and admin_mfa, and SELECT/INSERT/DELETE on sessions. No schema privileges are required. Keep the original Test worker in local-only mode with outbound transports disabled.
+2. Set `APP_ENV=staging`, `APP_MODE=test`, `APP_DEBUG=false`, the exact HTTPS origin in `APP_URL` without a trailing slash, and `CAMPAIGN_AUTH_ENABLED=true`. Supply the same Test signing secret (at least 32 characters) and Test encryption key (64 lowercase hex characters) as the Test Node service. Keep `TEST_ADMIN_MFA_REQUIRED=true` and `LOCAL_DEMO_ADMIN=false`. Laravel denies auth when the database delivery switch is Live. Its queued OTPs have no external transport.
+3. Set `TRUSTED_PROXY_CIDRS` to comma-separated verified proxy networks only. Confirm the ingress cleans forwarded headers and appends the client chain. Check two clients behind Cloudflare, direct-origin restrictions and distinct rate limits. Missing trust settings use the socket peer. Never trust all IPs.
+4. Existing scrypt accounts require `LEGACY_SCRYPT_ENABLED=true`, Python on the PHP worker PATH with the scrypt support tested above, and permission to start a subprocess. Verify this inside the website account. The temporary helper receives credentials on stdin. PHP verifies native bcrypt and Argon2 hashes directly. Existing credentials are left unchanged to preserve Node rollback. Plan a coordinated password transition before retiring the legacy service. Keep password routes on Node if the helper is unavailable.
+5. Run `php artisan optimize` after configuration changes. On a private single-origin staging gateway, route only the exact auth and contact paths in [Laravel routes](laravel/routes/api.php), including `/api/me` and `/api/logout`, to PHP. Preserve methods, Origin, cookies and CSRF headers. Keep the frontend and all remaining application routes on Node. Do not publish the test adapter in scripts/browser-app.ts. If path routing is unavailable, use the local combined drill and defer website integration.
+6. Verify sign-in using the restricted Test inbox, partner invitation acceptance, recent-email phone binding, admin MFA, CSRF rejection and logout. Confirm the session opens the existing dashboard and that failed or expired OTPs do not. A successful readiness probe alone only establishes schema compatibility.
+
+To roll back authentication, pause sign-ins, route all auth paths back to the original Test release, disable `CAMPAIGN_AUTH_ENABLED`, rebuild cached configuration and verify login, session expiry and logout. Discard the disposable fixture database after the rehearsal. Do not restore an older ledger over active writes.
 
 ## Rollback and release controls
 
