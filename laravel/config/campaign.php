@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 return [
+    'finance' => env('CAMPAIGN_FINANCE_ENABLED', false),
     'counter' => env('CAMPAIGN_COUNTER_ENABLED', false),
     'management' => env('CAMPAIGN_MANAGEMENT_ENABLED', false),
     'intake' => env('INVOICE_INTAKE_ENABLED', false),

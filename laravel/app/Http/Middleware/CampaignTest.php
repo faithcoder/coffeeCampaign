@@ -33,7 +33,12 @@ final class CampaignTest
             || (app()->environment('staging') && !str_starts_with($origin, 'https://'))) {
             Access::reject(503, 'not_configured', 'This Test endpoint is disabled.');
         }
-        $upload = $request->routeIs('campaign.banner') && $request->hasFile('banner');
+        $upload = match (true) {
+            $request->routeIs('campaign.banner') => $request->hasFile('banner'),
+            $request->routeIs('finance.receipt') => $request->hasFile('receipt'),
+            $request->routeIs('finance.payment') => $request->hasFile('proof'),
+            default => false,
+        };
         if (!$inbound && !$request->isMethodSafe() && ((!$upload && !$request->isJson()) || $request->query->count() > 0
             || ($request->headers->has('Origin') && $request->header('Origin') !== $origin)
             || $request->header('Sec-Fetch-Site') === 'cross-site')) {

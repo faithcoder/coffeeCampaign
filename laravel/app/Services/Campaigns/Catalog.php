@@ -11,7 +11,7 @@ final class Catalog
 {
     public static function dates(array $data): array
     {
-        foreach (['starts_at','ends_at','created_at','updated_at','expires_at'] as $key) {
+        foreach (['starts_at','ends_at','created_at','paid_at','updated_at','expires_at'] as $key) {
             if (isset($data[$key])) {
                 $data[$key] = CarbonImmutable::parse($data[$key], 'UTC')->toISOString(false);
             }
@@ -22,6 +22,23 @@ final class Catalog
     public function admin(string $section, array $params): array
     {
         [$source, $fields, $priority] = match ($section) {
+            'receipts' => [
+                DB::table('receipts as rc')->join('redemptions as r', 'r.id', '=', 'rc.redemption_id')
+                    ->join('vouchers as v', 'v.id', '=', 'r.voucher_id')->join('partners as p', 'p.id', '=', 'r.partner_id')
+                    ->join('outlets as o', 'o.id', '=', 'r.outlet_id')
+                    ->selectRaw('rc.id,rc.redemption_id,rc.status,rc.review_reason,rc.created_at,r.reference,
+                        v.face_poisha/100 AS face_bdt,r.bill_poisha/100 AS bill_bdt,r.discount_poisha/100 AS discount_bdt,
+                        r.due_poisha/100 AS customer_paid_bdt,p.name AS partner,o.name AS branch'),
+                ['reference', 'branch', 'partner'], 'submitted',
+            ],
+            'payouts' => [
+                DB::table('payout_batches as b')->join('partners as p', 'p.id', '=', 'b.partner_id')
+                    ->leftJoin('payment_proofs as pr', 'pr.batch_id', '=', 'b.id')->leftJoin('payout_items as i', 'i.batch_id', '=', 'b.id')
+                    ->groupBy('b.id', 'p.name', 'pr.transfer_date')
+                    ->selectRaw('b.*,p.name AS partner,pr.transfer_date,COUNT(i.redemption_id) AS allocated_rows,
+                        COALESCE(SUM(i.amount_poisha),0)/100 AS allocated_bdt'),
+                ['partner', 'external_reference', 'method'], 'reserved',
+            ],
             'partners' => [
                 DB::table('partners as p')->leftJoin('outlets as o', function ($join) {
                     $join->on('p.id', '=', 'o.partner_id')->where('o.archived', 0);
@@ -56,7 +73,7 @@ final class Catalog
                 });
             }
             if ($priority && !empty($params['status'])) {
-                $query->where('state', $params['status']);
+                $query->where($section === 'receipts' ? 'status' : 'state', $params['status']);
             }
             $total = $query->count();
             $current = min((int)$params['page'], max(1, (int)ceil($total / 10)));
@@ -64,8 +81,10 @@ final class Catalog
         } else {
             $query->limit(200);
         }
-        if ($priority) {
-            $query->orderByRaw('(state = ?) DESC', [$priority]);
+        if ($section === 'payouts') {
+            $query->orderByRaw("FIELD(state,'reserved','approved','paid','cancelled')");
+        } elseif ($priority) {
+            $query->orderByRaw($section === 'receipts' ? '(status = ?) DESC' : '(state = ?) DESC', [$priority]);
         }
         $items = $query->orderByDesc('created_at')
             ->orderByDesc('id')->get()->map(fn ($item) => self::dates((array)$item))->all();

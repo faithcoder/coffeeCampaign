@@ -76,7 +76,7 @@ For rollback, stop new claims, wait for active workers to finish, and use the cu
 
 ## Receipt and settlement review
 
-Compare the branch, reference, customer payment, bill and discount against private evidence. Dispute mismatches with a reason. Only a disputed submission permits a replacement. A submitted or approved image cannot be replaced. Review reasons stay internal. Reserve approved rows for one partner at a time and verify the totals. Test payment confirmation records the method, reference and server time. No transfer is made. New payments require dated proof. Legacy payments retain their original evidence status.
+Compare the branch, reference, customer payment, bill and discount against private evidence. Dispute mismatches with a reason. Disputed receipts and requests for resubmission permit a replacement. Submitted, approved and rejected receipts cannot be replaced. Rejection leaves the settlement on hold. Review reasons stay internal. Reserve approved rows for one partner at a time and verify the totals. Test payment confirmation records the method, reference and server time. No transfer is made. New payments require dated proof. Legacy payments retain their original evidence status.
 
 ## Test transfer evidence and provider configuration
 

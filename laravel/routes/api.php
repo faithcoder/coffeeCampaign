@@ -57,3 +57,4 @@ Route::middleware(CampaignTest::class)->group(function (): void {
 });
 
 Route::middleware(CampaignTest::class)->group(__DIR__.'/counter.php');
+Route::middleware(CampaignTest::class)->group(__DIR__.'/finance.php');

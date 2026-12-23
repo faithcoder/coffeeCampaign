@@ -11,6 +11,7 @@ use RuntimeException;
 final class TestOutbox
 {
     private const TEMPLATES = [
+        'payout_statement' => 'Sign in to review your latest settlement. {url}',
         'partner_invitation' => 'Verify your invited email to accept the branch assignment. This invitation expires in 48 hours. {url}',
         'shop_verification' => '{name}, {phone}. Requested discount BDT {amount}.',
         'verify_shop_phone' => 'Your Hosting.com OTP is {code}',
