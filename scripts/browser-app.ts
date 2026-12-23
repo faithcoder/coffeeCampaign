@@ -3,17 +3,15 @@ import { request } from 'node:http';
 import type { Pool } from 'mysql2/promise';
 import { createApp } from '../server/app.js';
 
-// Test-only loopback adapter. Only migrated routes go to Laravel.
+// Test-only loopback adapter. Forward the complete browser request to PHP.
 export function browserApp(db: Pool) {
-  const node = createApp(db);
+
   const port = Number(process.env.DRILL_AUTH_PORT);
-  if (!port) return node;
+  if (!port) return createApp(db);
   if (!process.env.TEST_DATABASE_SOCKET?.startsWith('/tmp/coffee-drill-'))
     throw new Error('Disposable DB required');
   const app = express();
-  app.use((req, res, next) => {
-    // All API paths now run on Laravel during the combined drill.
-    if (!req.path.startsWith('/api/')) return next();
+  app.use((req, res) => {
     const headers = { ...req.headers };
     if (headers.origin === `http://${headers.host}`) headers.origin = process.env.APP_URL;
     const upstream = request(
@@ -26,6 +24,6 @@ export function browserApp(db: Pool) {
     upstream.on('error', () => res.sendStatus(502));
     req.pipe(upstream);
   });
-  app.use(node);
+
   return app;
 }

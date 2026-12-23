@@ -5,8 +5,9 @@ import { createServer } from 'node:net';
 import { randomBytes } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import path from 'node:path';
+import { mkdir } from 'node:fs/promises';
 
-async function withServer(env, exercise) {
+async function withServer(env, exercise, cwd = path.resolve('laravel')) {
   const listener = createServer().listen(0, '127.0.0.1');
   await once(listener, 'listening');
   const { port } = listener.address();
@@ -14,7 +15,7 @@ async function withServer(env, exercise) {
   await once(listener, 'close');
   if (env.LOCAL_DEMO_ADMIN === 'true') env = { ...env, APP_URL: `http://127.0.0.1:${port}` };
   const child = spawn('php', ['-S', `127.0.0.1:${port}`, '-t', 'public', 'public/index.php'], {
-    cwd: path.resolve('laravel'),
+    cwd,
     env,
     stdio: ['ignore', 'ignore', 'pipe'],
   });
@@ -74,6 +75,70 @@ export async function authDrill(options, root, driver) {
     CACHE_STORE: 'array',
     SESSION_DRIVER: 'array',
   };
+  if (driver === 'mariadb') {
+    const storage = path.join(root, 'enhance-private');
+    await mkdir(storage, { mode: 0o700 });
+    const archive = process.env.CAMPAIGN_RELEASE_ARCHIVE;
+    let cwd = path.resolve('laravel');
+    if (archive) {
+      const unpacked = path.join(root, 'unpacked');
+      await mkdir(unpacked);
+      execFileSync('tar', ['-xzf', archive, '-C', unpacked]);
+      cwd = path.join(unpacked, 'laravel');
+    }
+    const hosted = {
+      ...env, APP_ENV: 'enhance', APP_URL: 'https://campaign.eyhost.top',
+      DB_DATABASE: 'enhance_test', TEST_STORAGE_ROOT: storage, LEGACY_SCRYPT_ENABLED: 'false',
+      EMAIL_DELIVERY_MODE: 'local', SMS_DELIVERY_MODE: 'local', TEST_ADMIN_MFA_REQUIRED: 'true',
+      LOCAL_DEMO_ADMIN: 'false', INVOICE_INTAKE_ENABLED: 'false',
+    };
+    const artisan = (...args) => execFileSync('php', ['artisan', ...args], {
+      env: hosted, cwd, encoding: 'utf8', timeout: 30000,
+    });
+    if (archive) {
+      delete hosted.LARAVEL_STORAGE_PATH;
+      delete hosted.APP_CONFIG_CACHE;
+      artisan('optimize');
+      assert.match(artisan('route:list'), /104.*routes/);
+    }
+    assert.match(artisan('campaign:init-test', 'enhance_test'), /initialized/);
+    assert.throws(() => artisan('campaign:init-test', 'enhance_test'));
+    assert.match(artisan('campaign:verify'), /Schema verified/);
+    assert.match(artisan('campaign:deliver'), /Processed 0/);
+    assert.deepEqual(JSON.parse(artisan('campaign:operations')).alerts, []);
+    const password = execFileSync('python3', [path.resolve('scripts/drill-owner.py')], {
+      cwd, env: hosted, encoding: 'utf8', timeout: 20000,
+    });
+    await withServer(hosted, async (port) => {
+      const base = 'http://127.0.0.1:' + port;
+      const login = await fetch(base + '/api/auth/password', {
+        method: 'POST', headers: { Origin: hosted.APP_URL, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: 'abdullah.alarif@hosting.com', password, superLogin: true }),
+      });
+      assert.equal(login.status, 200);
+      const cookie = login.headers.get('set-cookie');
+      if (!cookie?.startsWith('__Host-campaign_enhance_test=') || !/; secure/i.test(cookie)
+          || !/; httponly/i.test(cookie)) throw new Error('Missing hosted session protections');
+      const dashboard = await fetch(base + '/api/admin/dashboard', { headers: { Cookie: cookie.split(';')[0] } });
+      assert.equal(dashboard.status, 200);
+      const index = await (await fetch(base + '/')).text();
+      const assets = Array.from(index.matchAll(/"(\/assets\/[^"]+)"/g), (m) => m[1]);
+      assert.ok(assets.length >= 2);
+      for (const file of assets) assert.equal((await fetch(base + file)).status, 200);
+      for (const url of ['/', '/dashboard', '/staff', '/superass', '/partner', '/r/ABC', '/invite/abc']) {
+        const response = await fetch(base + url);
+        assert.equal(response.status, 200);
+        assert.match(response.headers.get('cache-control'), /no-store/);
+        assert.match(await response.text(), /id="root"/);
+      }
+      for (const url of ['/api/missing', '/.env', '/assets/missing.js', '/storage/receipts/a.jpg']) {
+        assert.equal((await fetch(base + url)).status, 404);
+      }
+      assert.equal((await fetch(base + '/api/auth/local-admin')).status, 200);
+      assert.equal((await (await fetch(base + '/api/auth/local-admin')).json()).enabled, false);
+    }, cwd);
+    console.log('Enhance Test owner sign-in, dashboard, assets, initialization, repeat refusal, probes, React paths, private files and worker passed.');
+  }
   execFileSync('node', ['--import', 'tsx', 'scripts/laravel-smtp.ts'], {
     env,
     timeout: 60000,

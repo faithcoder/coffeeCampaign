@@ -11,7 +11,9 @@ use Illuminate\Validation\ValidationException;
 use Illuminate\Foundation\Configuration\Exceptions;
 
 return Application::configure(basePath: dirname(__DIR__))
-    ->withRouting(api: __DIR__.'/../routes/api.php')
+    ->withRouting(api: __DIR__.'/../routes/api.php', then: function (): void {
+        require __DIR__.'/../routes/frontend.php';
+    })
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->trimStrings(except: ['pin', 'branch.pin', 'secret', 'previous']);
     })

@@ -7,6 +7,7 @@
     "node": ">=22.12.0 <23"
   },
   "scripts": {
+    "build:enhance": "bash scripts/build-enhance.sh",
     "setup:enhance": "node scripts/enhance-setup.mjs",
     "check:enhance": "node scripts/enhance-check.mjs",
     "setup": "node scripts/setup.mjs",

@@ -1,14 +1,12 @@
 # hosting.com Coffee & Food Campaign
 
-[Laravel migration and Enhance staging checks](DEPLOYMENT.md) · [Existing Node.js Test site](docs/enhance.md)
+[Direct Enhance Test deployment](docs/enhance-laravel.md) · [Validation and migration history](DEPLOYMENT.md) · [Existing Node.js Test site](docs/enhance.md)
 
-The Laravel migration is in progress. Keep using the existing Node.js runtime for the React dashboards. Laravel provides opt-in Test authentication, campaign management, voucher issuance, customer voucher reads, partner and branch management, QR codes, cashier redemption, receipt review, partner statements, simulated payouts, delivery settings, templates, logs, reminders, staff management, dashboard analytics, audit history and a local Test worker against MariaDB. The combined drill serves the existing React dashboards from Node and routes every browser API request to Laravel.
+Run `npm run build:enhance` locally to package the React frontend and Laravel backend for campaign.eyhost.top. The standalone Test release runs on PHP and local MariaDB without a Node service. It requires an empty, separate Test database and private storage. Keep the existing website available for rollback. The Node commands below apply to the original application and local verification.
 
-The Upmind team submits eligible invoice data to our inbound `POST /api/integrations/upmind/vouchers` endpoint. Laravel performs no billing API lookup. See [the Test routing and eligibility rules](DEPLOYMENT.md#campaigns-and-inbound-invoices).
+Upmind submits eligible invoice data to `POST /api/integrations/upmind/vouchers`. Laravel performs no billing API lookup. Intake defaults off for direct tests. See [the Test routing and eligibility rules](DEPLOYMENT.md#campaigns-and-inbound-invoices).
 
-A local Test implementation built with React, TypeScript, Express and MariaDB. No Docker, hosted database, unrestricted messaging, billing mutations or automatic payouts. Live mode deliberately refuses startup while release gates remain open.
-
-## Enhance deployment and staff access
+## Original Node deployment and staff access
 
 Set the GitHub build script to `npm ci --include=dev && npm run build`, the worker command to `npm start` and the HTTP proxy port to the same value as PORT. Use Node 22.12+ within version 22. The startup check can rebuild missing output if development dependencies are installed. Back up MariaDB and private storage before updating. Keep secrets outside the deployment directory.
 

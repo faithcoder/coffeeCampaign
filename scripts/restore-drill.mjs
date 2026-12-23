@@ -90,7 +90,7 @@ try{
   if(maria)assert.match(version.engine,/MariaDB/i);
   console.log('Disposable database',version.engine);
   const collation=maria?'utf8mb4_bin':'utf8mb4_0900_as_cs';
-  for(const schema of isolated?['original','restored','regression','coffee_test','coffee_development']:['original','restored'])await connection.query('CREATE DATABASE ?? CHARACTER SET utf8mb4 COLLATE '+collation,[schema]);
+  for(const schema of isolated?['original','restored','regression','coffee_test','coffee_development','enhance_test']:['original','restored'])await connection.query('CREATE DATABASE ?? CHARACTER SET utf8mb4 COLLATE '+collation,[schema]);
  }finally{await connection.end()}
  app('scripts/release-smoke.mjs','original',process.cwd(),['--unmigrated']);
  app('scripts/migrate.ts');app('scripts/seed-domain.ts');app('scripts/browser-check.ts');app('server/worker.ts');

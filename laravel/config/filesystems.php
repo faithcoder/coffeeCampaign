@@ -7,7 +7,7 @@ return [
     'disks' => [
         'local' => [
             'driver' => 'local',
-            'root' => env('APP_ENV') === 'testing' ? env('TEST_STORAGE_ROOT', storage_path('app/private')) : storage_path('app/private'),
+            'root' => in_array(env('APP_ENV'), ['testing', 'enhance'], true) ? env('TEST_STORAGE_ROOT', storage_path('app/private')) : storage_path('app/private'),
             'serve' => false,
             'throw' => true,
         ],

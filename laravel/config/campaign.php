@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 return [
+    'local_delivery' => env('EMAIL_DELIVERY_MODE') === 'local' && env('SMS_DELIVERY_MODE') === 'local',
     'admin' => env('CAMPAIGN_ADMIN_ENABLED', false),
     'delivery' => env('CAMPAIGN_DELIVERY_ENABLED', false),
     'worker' => env('CAMPAIGN_WORKER_ENABLED', false),

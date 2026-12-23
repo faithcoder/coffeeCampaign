@@ -12,7 +12,10 @@ use Symfony\Component\HttpFoundation\Cookie;
 
 final class Sessions
 {
-    private const COOKIE = 'campaign_test_session';
+    private function cookieName(): string
+    {
+        return app()->environment('enhance') ? '__Host-campaign_enhance_test' : 'campaign_test_session';
+    }
 
     public function localAllowed(Request $request): bool
     {
@@ -30,12 +33,12 @@ final class Sessions
 
     private function cookie(string $value, int $expires): Cookie
     {
-        return Cookie::create(self::COOKIE, $value, $expires, '/', null, str_starts_with(config('app.url'), 'https://'), true, false, 'strict');
+        return Cookie::create($this->cookieName(), $value, $expires, '/', null, str_starts_with(config('app.url'), 'https://'), true, false, 'strict');
     }
 
     public function revoke(Request $request): void
     {
-        $token = $request->cookie(self::COOKIE);
+        $token = $request->cookie($this->cookieName());
         if (is_string($token)) {
             DB::table('sessions')->where('token_hash', hash('sha256', $token))->delete();
         }
@@ -61,7 +64,7 @@ final class Sessions
 
     public function current(Request $request): CampaignUser
     {
-        $token = $request->cookie(self::COOKIE);
+        $token = $request->cookie($this->cookieName());
         $user = is_string($token) ? CampaignUser::query()->join('sessions as s', 'users.id', '=', 's.user_id')
             ->where('s.token_hash', hash('sha256', $token))->whereRaw('s.expires_at > UTC_TIMESTAMP(3)')
             ->selectRaw('users.*, s.csrf_token, s.auth_channel, s.authenticated_at >= UTC_TIMESTAMP(3) - INTERVAL 15 MINUTE AS recent')

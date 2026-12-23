@@ -19,7 +19,7 @@ final class SetupOwner extends Command
     public function handle(CampaignSchema $schema, StaffAccounts $accounts): int
     {
         if (!stream_isatty(STDIN) || !stream_isatty(STDOUT) || !$this->input->isInteractive()
-            || !app()->environment(['local', 'staging']) || config('app.debug')
+            || !app()->environment(['local', 'staging', 'enhance']) || config('app.debug')
             || config('campaign.auth') !== true || config('campaign.admin') !== true) {
             $this->error('Use a private interactive Test terminal with staff management enabled.');
             return self::FAILURE;

@@ -15,7 +15,7 @@ final class ProbeController
         return response()->json([
             'status' => 'ok',
             'mode' => 'test',
-            'milestone' => 'development',
+            'milestone' => app()->environment('enhance') ? 'enhance-test' : 'development',
             'liveEnabled' => false,
         ])->header('Cache-Control', 'no-store');
     }

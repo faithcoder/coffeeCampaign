@@ -26,14 +26,10 @@ final class ClientAddress
         if (!$remote || !$cidrs || !$forwarded) {
             return $remote ?? 'unknown';
         }
-        $trusted = array_map('trim', explode(',', $cidrs));
-        foreach ($trusted as $range) {
-            [$network, $bits] = array_pad(explode('/', $range, 2), 2, '');
-            if (!filter_var($network, FILTER_VALIDATE_IP) || !ctype_digit($bits)
-                || (int)$bits < 1 || (int)$bits > (str_contains($network, ':') ? 128 : 32)) {
-                return $remote;
-            }
+        if (!$this->validRanges($cidrs)) {
+            return $remote;
         }
+        $trusted = array_map('trim', explode(',', $cidrs));
         $current = $remote;
         foreach (array_reverse(explode(',', $forwarded)) as $hop) {
             if (!IpUtils::checkIp($current, $trusted)) {
@@ -45,5 +41,18 @@ final class ClientAddress
             }
         }
         return $current;
+    }
+
+    public function validRanges(string $cidrs): bool
+    {
+        $trusted = array_map('trim', explode(',', $cidrs));
+        foreach ($trusted as $range) {
+            [$network, $bits] = array_pad(explode('/', $range, 2), 2, '');
+            if (!filter_var($network, FILTER_VALIDATE_IP) || !ctype_digit($bits)
+                || (int)$bits < 1 || (int)$bits > (str_contains($network, ':') ? 128 : 32)) {
+                return false;
+            }
+        }
+        return true;
     }
 }
