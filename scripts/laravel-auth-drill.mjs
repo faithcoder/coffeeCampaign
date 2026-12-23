@@ -61,6 +61,7 @@ export async function authDrill(options, root, driver) {
     DB_PASSWORD: '',
     DB_URL: '',
     CAMPAIGN_AUTH_ENABLED: 'true',
+    CAMPAIGN_ADMIN_ENABLED: 'true',
     CAMPAIGN_COUNTER_ENABLED: 'true',
     CAMPAIGN_FINANCE_ENABLED: 'true',
     CAMPAIGN_DELIVERY_ENABLED: 'true',
@@ -109,6 +110,7 @@ export async function authDrill(options, root, driver) {
   await withServer(env, async (port) => {
     const reviewEnv = {
       ...env,
+      CAMPAIGN_ADMIN_ENABLED: 'false',
       CAMPAIGN_COUNTER_ENABLED: 'false',
       CAMPAIGN_FINANCE_ENABLED: 'false',
       CAMPAIGN_DELIVERY_ENABLED: 'false',
@@ -156,6 +158,8 @@ export async function authDrill(options, root, driver) {
       const output = run('npm', ['run', task]);
       console.log('Laravel browser', task, output.trim().split('\n').at(-1));
     }
-    await contracts(['delivery-contract']);
+    await contracts(['delivery-contract', 'admin-contract']);
+    run('node', ['--import', 'tsx', 'scripts/admin-browser.ts']);
+    console.log('Laravel dashboard, staff and audit browser checks passed.');
   });
 }

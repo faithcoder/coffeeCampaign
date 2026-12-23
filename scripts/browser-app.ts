@@ -12,21 +12,8 @@ export function browserApp(db: Pool) {
     throw new Error('Disposable DB required');
   const app = express();
   app.use((req, res, next) => {
-    const migrated =
-      /^\/api\/(?:auth\/|contacts(?:\/|$)|me$|logout$|vouchers(?:\/|$)|admin\/(?:campaigns(?:\/|$)|list\/(?:campaigns|requests|vouchers)$|issue-options$|integrations$|requests\/[^/]+\/decision$|customers(?:\/check-invoice)?$|vouchers(?:\/|$)))/;
-    const branches =
-      /^\/api\/(?:managed-outlets(?:\/|$)|outlets$|business\/|intents(?:\/|$)|partner\/pending$|redemptions$|admin\/(?:list\/partners$|partners(?:\/|$)|partner-(?:options|outlets|invitations|memberships)(?:\/|$)))/.test(
-        req.path,
-      );
-    const finance =
-      /^\/api\/(?:history(?:\/|$)|receipts\/|redemptions\/[^/]+\/(?:receipt-status|receipts)$|admin\/(?:list\/(?:receipts|payouts)$|reports$|receipts\/|payout-eligible$|payouts(?:\/|$)|redemptions\/[^/]+\/adjustments$))/.test(
-        req.path,
-      );
-    const delivery =
-      /^\/api\/admin\/(?:list\/deliveries$|inbox$|(?:delivery-settings|deliveries|templates)(?:\/|$))/.test(
-        req.path,
-      );
-    if (!delivery && !finance && !branches && !migrated.test(req.path)) return next();
+    // All API paths now run on Laravel during the combined drill.
+    if (!req.path.startsWith('/api/')) return next();
     const headers = { ...req.headers };
     if (headers.origin === `http://${headers.host}`) headers.origin = process.env.APP_URL;
     const upstream = request(
