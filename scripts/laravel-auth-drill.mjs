@@ -60,6 +60,7 @@ export async function authDrill(options, root) {
     DB_URL: '',
     CAMPAIGN_AUTH_ENABLED: 'true',
     CAMPAIGN_COUNTER_ENABLED: 'true',
+    CAMPAIGN_FINANCE_ENABLED: 'true',
     CAMPAIGN_MANAGEMENT_ENABLED: 'true',
     INVOICE_INTAKE_ENABLED: 'true',
     LARAVEL_STORAGE_PATH: path.join(root, 'laravel-storage'),
@@ -72,12 +73,13 @@ export async function authDrill(options, root) {
     const reviewEnv = {
       ...env,
       CAMPAIGN_COUNTER_ENABLED: 'false',
+      CAMPAIGN_FINANCE_ENABLED: 'false',
       TEST_UPMIND_REVIEW_ONLY: 'true',
       TEST_VOUCHER_EMAIL_OWNER: 'upmind',
     };
     await withServer(env, async (second) =>
       withServer(reviewEnv, async (review) => {
-        for (const test of ['campaign-contract', 'counter-contract']) {
+        for (const test of ['campaign-contract', 'counter-contract', 'finance-contract']) {
           execFileSync('node', ['--import', 'tsx', `scripts/${test}.ts`], {
             ...options,
             timeout: 60000,
@@ -90,7 +92,7 @@ export async function authDrill(options, root) {
           });
         }
         console.log(
-          'Laravel campaigns, permissions, branch isolation and concurrent invoice and redemption requests passed.',
+          'Laravel campaigns, permissions, branch isolation, concurrent issuance, redemption, receipts and payouts passed.',
         );
       }),
     );
