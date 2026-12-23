@@ -33,7 +33,7 @@ final class Access
         }
     }
 
-    public static function audit(string $user, string $action, string $entity, array $detail = []): void
+    public static function audit(?string $user, string $action, string $entity, array $detail = []): void
     {
         DB::table('audit_events')->insert([
             'id' => Str::uuid()->toString(), 'actor_id' => $user, 'action' => $action,

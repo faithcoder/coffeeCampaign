@@ -23,14 +23,18 @@ final class CampaignTest
     public function handle(Request $request, Closure $next): Response
     {
         $origin = config('app.url');
-        if (config('campaign.auth') !== true || config('app.debug')
+        $inbound = $request->routeIs('invoice.receive');
+        $enabled = config($inbound ? 'campaign.intake' : 'campaign.auth');
+        if ($enabled !== true || config('app.debug')
+            || !in_array(config('campaign.email_owner'), ['app','upmind'], true)
             || config('database.connections.mysql.database') === 'restored'
             || strlen((string)config('campaign.signing')) < 32
-            || !preg_match('/^[a-f0-9]{64}$/D', (string)config('campaign.encryption'))
+            || (!$inbound && !preg_match('/^[a-f0-9]{64}$/D', (string)config('campaign.encryption')))
             || (app()->environment('staging') && !str_starts_with($origin, 'https://'))) {
-            Access::reject(503, 'not_configured', 'Test authentication is disabled.');
+            Access::reject(503, 'not_configured', 'This Test endpoint is disabled.');
         }
-        if (!$request->isMethodSafe() && (!$request->isJson() || $request->query->count() > 0
+        $upload = $request->routeIs('campaign.banner') && $request->hasFile('banner');
+        if (!$inbound && !$request->isMethodSafe() && ((!$upload && !$request->isJson()) || $request->query->count() > 0
             || ($request->headers->has('Origin') && $request->header('Origin') !== $origin)
             || $request->header('Sec-Fetch-Site') === 'cross-site')) {
             Access::reject(403, 'invalid_origin', 'Use the campaign sign-in page.');

@@ -6,6 +6,11 @@ use App\Http\Controllers\AuthController;
 use App\Http\Controllers\ContactController;
 use App\Http\Middleware\CampaignTest;
 use App\Http\Controllers\ProbeController;
+use App\Http\Controllers\CampaignController;
+use App\Http\Controllers\CatalogController;
+use App\Http\Controllers\InvoiceController;
+use App\Http\Controllers\ManualVoucherController;
+use App\Http\Middleware\CampaignAccess;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/health', [ProbeController::class, 'health']);
@@ -21,4 +26,32 @@ Route::middleware(CampaignTest::class)->group(function (): void {
     Route::get('/contacts', [ContactController::class, 'index']);
     Route::post('/contacts/phone/request', [ContactController::class, 'issue']);
     Route::post('/contacts/phone/verify', [ContactController::class, 'verify']);
+});
+
+Route::middleware(CampaignTest::class)->group(function (): void {
+    Route::post('/integrations/upmind/vouchers', [InvoiceController::class, 'receive'])->name('invoice.receive');
+
+    Route::middleware(CampaignAccess::class.':own')->group(function (): void {
+        Route::get('/vouchers', [CatalogController::class,'vouchers']);
+        Route::get('/vouchers/{id}/banner', [CatalogController::class,'banner'])->whereUuid('id');
+    });
+
+    Route::prefix('admin')->middleware(CampaignAccess::class.':admin')->group(function (): void {
+        Route::get('/list/{section}', [CatalogController::class,'index'])->whereIn('section', ['campaigns','requests','vouchers']);
+        Route::get('/partner-outlets', [CampaignController::class,'branches']);
+        Route::get('/campaigns/{id}', [CampaignController::class,'show'])->whereUuid('id');
+        Route::post('/campaigns/{id?}', [CampaignController::class,'save'])->whereUuid('id');
+        Route::post('/campaigns/{id}/state', [CampaignController::class,'state'])->whereUuid('id');
+        Route::post('/campaigns/{id}/banner', [CatalogController::class,'upload'])->whereUuid('id')->name('campaign.banner');
+        Route::get('/issue-options', [CampaignController::class,'options']);
+        Route::get('/integrations', [InvoiceController::class,'activity']);
+        Route::post('/requests/{id}/decision', [InvoiceController::class,'decide'])->whereUuid('id');
+        Route::post('/customers/check-invoice', [ManualVoucherController::class,'check']);
+    });
+
+    Route::prefix('admin')->middleware(CampaignAccess::class.':issue')->group(function (): void {
+        Route::post('/customers', [ManualVoucherController::class,'customer']);
+        Route::post('/vouchers', [ManualVoucherController::class,'grant']);
+        Route::post('/vouchers/{id}/action', [ManualVoucherController::class,'change'])->whereUuid('id');
+    });
 });

@@ -3,6 +3,10 @@
 declare(strict_types=1);
 
 return [
+    'management' => env('CAMPAIGN_MANAGEMENT_ENABLED', false),
+    'intake' => env('INVOICE_INTAKE_ENABLED', false),
+    'review' => env('TEST_UPMIND_REVIEW_ONLY', false),
+    'email_owner' => env('TEST_VOUCHER_EMAIL_OWNER', 'upmind'),
     'mode' => env('APP_MODE', 'test'),
     'auth' => env('CAMPAIGN_AUTH_ENABLED', false),
     'signing' => env('TEST_SIGNING_SECRET'),

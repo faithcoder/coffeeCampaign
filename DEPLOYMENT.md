@@ -4,11 +4,11 @@
 
 The current React and Express application remains the only complete runtime. See [Enhance Test setup](docs/enhance.md) and [operations and recovery](docs/operations.md). Keep the current website and all its workers on their existing release. Disable any automatic branch deployment to that site before experimenting.
 
-Laravel defaults to **read-only staging checks** with two probes and an Artisan reconciliation command. A separate opt-in mode exercises authentication against a writable, isolated Test database. It cannot serve the dashboards, handle issuance, run deliveries or replace the application. Do not direct customer traffic, callbacks or production credentials to it.
+Laravel defaults to **read-only staging checks** with two probes and an Artisan reconciliation command. Opt-in routes exercise authentication, campaign management and inbound voucher requests against a writable, isolated Test database. Keep the existing frontend, redemption APIs, delivery worker and other unmigrated routes on Node. Do not direct customer traffic, callbacks or production credentials to it.
 
 ## Validate a candidate
 
-Use Node 22.12 or later in the 22 series, PHP 8.4 or 8.5 with PDO MySQL, Composer 2, local MySQL server and client utilities, Playwright Chromium and Python 3 with hashlib.scrypt for legacy password compatibility. Run from a clean checkout with no production environment loaded.
+Use Node 22.12 or later in the 22 series, PHP 8.4 or 8.5 with PDO MySQL and GD (JPEG, PNG and WebP), Composer 2, local MySQL server and client utilities, Playwright Chromium and Python 3 with hashlib.scrypt for legacy password compatibility. Run from a clean checkout with no production environment loaded.
 
 ```sh
 python3 -I -c 'import hashlib; assert hasattr(hashlib, "scrypt")'
@@ -63,6 +63,38 @@ Keep the read-only checker on its own credentials. Use a separate isolated Test 
 6. Verify sign-in using the restricted Test inbox, partner invitation acceptance, recent-email phone binding, admin MFA, CSRF rejection and logout. Confirm the session opens the existing dashboard and that failed or expired OTPs do not. A successful readiness probe alone only establishes schema compatibility.
 
 To roll back authentication, pause sign-ins, route all auth paths back to the original Test release, disable `CAMPAIGN_AUTH_ENABLED`, rebuild cached configuration and verify login, session expiry and logout. Discard the disposable fixture database after the rehearsal. Do not restore an older ledger over active writes.
+
+## Campaigns and inbound invoices
+
+The billing team sends an HTTPS JSON POST to `/api/integrations/upmind/vouchers`. Laravel receives submissions. It never polls billing, requests a payment or changes an invoice. Use the agreed private v1 signing instructions and unique Test credentials. Keep signed originals, secrets and personal information out of logs and release tickets.
+
+### Test routing
+
+Use a private staging gateway and the isolated writable database from the authentication rehearsal. Keep each route on exactly one backend. Existing Test authentication must work for browser routes. The incoming server request uses its own signature without browser cookies.
+
+| Switch | Scope | Default |
+| --- | --- | --- |
+| `CAMPAIGN_MANAGEMENT_ENABLED` | Enables the migrated admin and customer routes when Laravel Test authentication is enabled | false |
+| `INVOICE_INTAKE_ENABLED` | Enables only the signed inbound POST, independently of browser login | false |
+| `TEST_UPMIND_REVIEW_ONLY` | Holds all new signed invoices for admin review even with an active automatic campaign | false |
+| `TEST_VOUCHER_EMAIL_OWNER` | Exactly one sender for automatic and approved inbound requests. Choose `upmind` or `app` | upmind |
+
+1. Keep `APP_MODE=test`, `APP_DEBUG=false`, the database delivery mode in Test and all outbound providers disabled. Set the public Test dashboard origin in `APP_URL`. Use the same Test signing secret as the sender. No external billing URL or API token is needed.
+2. Add SELECT on campaign, outlet, invoice, voucher, user and contact tables, INSERT and UPDATE on campaigns, users, invoice_requests and vouchers, INSERT and DELETE on campaign_outlets, and INSERT on voucher_outlets. Retain the rehearsal privileges on audit_events, delivery_outbox, sessions and rate_limits. No new schema or DDL grants are required.
+3. Provide private persistent storage outside the document root. Link Laravel's `storage/app/private/banners` to the existing Test banners directory when sharing a Test dataset. Verify PHP GD supports all three formats, enable EXIF for JPEG orientation and allow 10 MiB uploads plus multipart overhead. Budget PHP memory for decoding up to 25 megapixels. Only the owning voucher account may read a banner through the application.
+4. Enable the required switches, rebuild cached configuration with `php artisan optimize` and inspect `php artisan route:list`. Forward only the exact method and path combinations in [routes/api.php](laravel/routes/api.php). In particular only GET on `/api/admin/partner-outlets` moves to Laravel. Keep branch writes on Node. Forward JSON bodies unchanged and preserve multipart boundaries for banner uploads. Use the same HTTPS origin for the browser and API.
+5. Check admin create, edit, state change and stale-revision rejection. Check that partners cannot edit campaigns, users see only their own vouchers, and custom invoice exceptions require a recent password-authenticated administrator and an audit reason. The API limits issuance, expiry and revocation to recent admin sessions. Confirm previously issued terms, value, percentage and expiry after an edit.
+6. Use a fictional eligible invoice for the signed POST. Expect 201 on first issuance, 200 with the original offer and expiry on retry, and 409 for another signed customer on the same invoice. A paused, missing, out-of-window or branchless automatic campaign produces 202. Repeating a pending request cannot approve it. Approve or reject it in Requests and repeat the POST to verify the final result. Inspect the private inbox and audit outcomes. The combined drill exercises two PHP processes against the same disposable database.
+
+### Eligibility and email ownership
+
+The sender must confirm full payment strictly above USD 15 or its agreed BDT equivalent before submission. The current signed contract contains no trusted amount, currency, exchange rate or payment status. Store the decision as upstream attested. Additional JSON fields cannot establish verified payment. Names and phone numbers are unverified. Only the invoice number and original email are signed. The independent amount comparison is tested with integer minor units and rational exchange rates but is not applied to v1 submissions. Higher campaign thresholds require manual review.
+
+With `upmind`, the app queues no automatic ready email. The sender must replay an approved pending submission and prevent duplicate email. With `app`, first disable sender mail. The Test outbox receives one ready message with the voucher code and dashboard URL. Set both systems to suppress external delivery during rehearsals.
+
+### Campaign rollback
+
+Pause submissions and campaign edits. Save a paired database and private-storage backup. Reconcile invoice IDs, issued voucher codes and outbox keys before routing back. Disable the two Laravel switches, rebuild cached configuration and return the affected routes to the compatible Node release. Keep the same email owner. Retry the same invoice number and email for an uncertain result. Never erase a successful issuance or replay a payout during rollback.
 
 ## Rollback and release controls
 
