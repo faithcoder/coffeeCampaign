@@ -10,6 +10,12 @@ import {signInvoice} from '../server/domain/signature.js';
 import {encrypt,totp} from '../server/mfa.js';
 import {randomBytes} from 'node:crypto';
 import {runTestWorker} from '../server/deliveries.js';
+import {execFileSync} from 'node:child_process';
+async function processDeliveries(){
+ if(!process.env.DRILL_ARTISAN)return runTestWorker(db);
+ if(!process.env.TEST_DATABASE_SOCKET?.startsWith('/tmp/coffee-drill-'))throw new Error('Disposable DB required');
+ execFileSync('php',[process.env.DRILL_ARTISAN,'campaign:deliver'],{timeout:30000});
+}
 const db=openDatabase();
 process.env.TRUSTED_PROXY_CIDRS='127.0.0.0/8';
 const server=browserApp(db).listen(0,'127.0.0.1');
@@ -35,7 +41,7 @@ try{
  const email=`browser-${randomUUID()}@example.test`;const invoiceNumber=`BROWSER-${randomUUID()}`;
  await issue(db,{email,invoiceNumber,phone:'01700000000',customerName:'Browser Demo',validatedCode:signInvoice(invoiceNumber,email,process.env.TEST_SIGNING_SECRET!)});
  await page.getByLabel('Email address',{exact:true}).fill(email);await page.getByRole('button',{name:'Send verification code'}).click();await page.getByLabel('Verification code').waitFor();
- await runTestWorker(db);const [message]=await rows(db,"SELECT payload FROM message_inbox WHERE JSON_UNQUOTE(JSON_EXTRACT(payload,'$.to'))=? AND JSON_UNQUOTE(JSON_EXTRACT(payload,'$.template'))='login_otp' ORDER BY created_at DESC LIMIT 1",[email]);
+ await processDeliveries();const [message]=await rows(db,"SELECT payload FROM message_inbox WHERE JSON_UNQUOTE(JSON_EXTRACT(payload,'$.to'))=? AND JSON_UNQUOTE(JSON_EXTRACT(payload,'$.template'))='login_otp' ORDER BY created_at DESC LIMIT 1",[email]);
  if(await page.getByLabel('Authenticator code (administrators only)').count())throw new Error('Customer received staff MFA field');
  await page.getByLabel('Verification code').fill(message.payload.code);await page.getByRole('button',{name:'Verify & continue'}).click();
  await page.getByRole('heading',{name:'Hello, Browser.'}).waitFor();await page.screenshot({path:shots+'/customer-390.png',fullPage:true});
@@ -63,7 +69,7 @@ try{
  await page.setViewportSize({width:390,height:844});await page.screenshot({path:shots+'/confirmation-390.png',fullPage:true});
  await page.getByLabel('Cashier branch PIN').fill('246810');await page.getByRole('button',{name:'Confirm single-use redemption'}).click();await page.getByRole('heading',{name:'Redemption receipt'}).waitFor();
  await page.screenshot({path:shots+'/success-390.png',fullPage:true});
- await runTestWorker(db);
+ await processDeliveries();
  const [reminder]=await rows(db,"SELECT payload FROM message_inbox WHERE JSON_UNQUOTE(JSON_EXTRACT(payload,'$.to'))=? AND JSON_UNQUOTE(JSON_EXTRACT(payload,'$.template'))='redemption_success'",[email]);
  const receiptUrl=new URL(reminder.payload.url);
  await page.goto(base+receiptUrl.pathname+receiptUrl.search);
@@ -89,7 +95,7 @@ try{
  await db.execute('INSERT INTO admin_mfa (user_id,secret_encrypted) VALUES (?,?)',[adminId,encrypt(mfaSecret)]);
  async function login(address:string,mfa?:string){
   if(mfa){await page.goto(base+"/staff");await page.getByText("Use a verification code").click()}else await page.goto(`${base}/partner${receiptUrl.search}`);
-  await page.getByLabel('Email address',{exact:true}).fill(address);await page.getByRole('button',{name:'Send verification code'}).click();await page.getByLabel('Verification code',{exact:true}).waitFor();await runTestWorker(db);
+  await page.getByLabel('Email address',{exact:true}).fill(address);await page.getByRole('button',{name:'Send verification code'}).click();await page.getByLabel('Verification code',{exact:true}).waitFor();await processDeliveries();
   const [item]=await rows(db,"SELECT payload FROM message_inbox WHERE JSON_UNQUOTE(JSON_EXTRACT(payload,'$.to'))=? AND JSON_UNQUOTE(JSON_EXTRACT(payload,'$.template'))='login_otp' ORDER BY created_at DESC LIMIT 1",[address]);
   await page.getByLabel('Verification code',{exact:true}).fill(item.payload.code);
   if(mfa)await page.getByLabel('Authenticator code (administrators only)').fill(mfa);

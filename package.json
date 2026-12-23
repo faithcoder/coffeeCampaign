@@ -23,6 +23,7 @@
     "inbox": "node --import tsx scripts/inbox.ts",
     "release:archive": "node scripts/archive-release.mjs",
     "test:rollback": "node scripts/restore-drill.mjs --rollback",
+    "test:mariadb": "node scripts/restore-drill.mjs --isolated --laravel --mariadb",
     "test:isolated": "node scripts/restore-drill.mjs --isolated",
     "test:restore": "node scripts/restore-drill.mjs",
     "test:db": "node --import tsx --test --test-concurrency=1 tests/*.integration.ts",

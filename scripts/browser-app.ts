@@ -22,7 +22,11 @@ export function browserApp(db: Pool) {
       /^\/api\/(?:history(?:\/|$)|receipts\/|redemptions\/[^/]+\/(?:receipt-status|receipts)$|admin\/(?:list\/(?:receipts|payouts)$|reports$|receipts\/|payout-eligible$|payouts(?:\/|$)|redemptions\/[^/]+\/adjustments$))/.test(
         req.path,
       );
-    if (!finance && !branches && !migrated.test(req.path)) return next();
+    const delivery =
+      /^\/api\/admin\/(?:list\/deliveries$|inbox$|(?:delivery-settings|deliveries|templates)(?:\/|$))/.test(
+        req.path,
+      );
+    if (!delivery && !finance && !branches && !migrated.test(req.path)) return next();
     const headers = { ...req.headers };
     if (headers.origin === `http://${headers.host}`) headers.origin = process.env.APP_URL;
     const upstream = request(

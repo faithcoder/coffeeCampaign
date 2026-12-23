@@ -12,6 +12,8 @@ import {previousBuild} from './release.mjs';
 import path from 'node:path';
 
 const isolated=process.argv[2]==='--isolated';
+const maria=isolated && process.argv.includes('--mariadb');
+const driver=maria?'mariadb':'mysql';
 const verifyLaravel=isolated && process.argv.includes('--laravel');
 const previous=process.argv[2]==='--rollback'?await previousBuild(process.argv[3]):null;
 process.umask(0o077);
@@ -22,8 +24,8 @@ const env={PATH:process.env.PATH,HOME:process.env.HOME,TMPDIR:root,APP_MODE:'tes
  APP_URL:'http://127.0.0.1:3001',TEST_DATABASE_SOCKET:socketPath,TEST_ENCRYPTION_KEY:key(),
  TEST_SIGNING_SECRET:key(),DRILL_SCREENSHOTS:root+'/shots',DOTENV_CONFIG_PATH:root+'/empty.env',
  MYSQL_TEST_LOGIN_FILE:root+'/no-login-file'};
-const serverArgs=['--no-defaults','--datadir='+data,'--skip-networking','--mysqlx=OFF','--skip-log-bin',
- '--socket='+socketPath,'--pid-file='+root+'/mysql.pid','--log-error='+root+'/mysql.log','--secure-file-priv=NULL'];
+const serverArgs=['--no-defaults','--datadir='+data,'--skip-networking',...(maria?[]:['--mysqlx=OFF']),'--skip-log-bin',
+ '--socket='+socketPath,'--pid-file='+root+'/mysql.pid','--log-error='+root+'/mysql.log',...(maria?['--secure-file-priv='+root]:['--secure-file-priv=NULL'])];
 const cli=['--no-defaults','--protocol=SOCKET','--socket='+socketPath,'--user=root'];
 function run(program,args,options={}){
  return execFileSync(program,args,{env,timeout:120000,maxBuffer:32*1024*1024,...options});
@@ -47,6 +49,7 @@ async function snapshot(schema){
   const [item]=items;
   assert.equal(item.voucher,'redeemed');assert.equal(item.batch,'paid');
   assert.deepEqual([item.bill_poisha,item.discount_poisha,item.due_poisha,item.forfeited_poisha,item.amount_poisha].map(Number),[40000,40000,0,10000,40000]);
+  if(typeof item.callback==='string')item.callback=JSON.parse(item.callback);
   assert.equal(item.callback.redemption.discountAmount,'400.00');
   const files=[];
   for(const [folder,name] of [['proofs',item.proof],['receipts',item.receipt]]){
@@ -73,8 +76,9 @@ async function snapshot(schema){
 let server;
 try{
  await writeFile(env.DOTENV_CONFIG_PATH,'');
- run('mysqld',[...serverArgs,'--initialize-insecure']);
- server=spawn('mysqld',serverArgs,{env,stdio:'ignore'});
+ if(maria)run('mariadb-install-db',['--no-defaults','--datadir='+data,'--auth-root-authentication-method=normal','--skip-test-db']);
+ else run('mysqld',[...serverArgs,'--initialize-insecure']);
+ server=spawn(maria?'mariadbd':'mysqld',serverArgs,{env,stdio:'ignore'});
  let connection;
  for(let i=0;i<150&&!connection;i++){
   if(server.exitCode!==null)throw new Error('Temporary MySQL exited early');
@@ -82,7 +86,11 @@ try{
  }
  if(!connection)throw new Error('Temporary MySQL socket unavailable');
  try{
-  for(const schema of isolated?['original','restored','regression','coffee_test']:['original','restored'])await connection.query('CREATE DATABASE ?? CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_as_cs',[schema]);
+  const [[version]]=await connection.query('SELECT VERSION() AS engine');
+  if(maria)assert.match(version.engine,/MariaDB/i);
+  console.log('Disposable database',version.engine);
+  const collation=maria?'utf8mb4_bin':'utf8mb4_0900_as_cs';
+  for(const schema of isolated?['original','restored','regression','coffee_test','coffee_development']:['original','restored'])await connection.query('CREATE DATABASE ?? CHARACTER SET utf8mb4 COLLATE '+collation,[schema]);
  }finally{await connection.end()}
  app('scripts/release-smoke.mjs','original',process.cwd(),['--unmigrated']);
  app('scripts/migrate.ts');app('scripts/seed-domain.ts');app('scripts/browser-check.ts');app('server/worker.ts');
@@ -90,12 +98,12 @@ try{
  const before=await snapshot('original');
  assert.equal(before.counts.payment_proofs,1);
  assert.equal(before.counts.fake_upmind_events,1);
- const dump=run('mysqldump',[...cli,'--single-transaction','--hex-blob','--set-gtid-purged=OFF','original']);
+ const dump=run(maria?'mariadb-dump':'mysqldump',[...cli,'--single-transaction','--hex-blob',...(maria?[]:['--set-gtid-purged=OFF']),'original']);
  await writeFile(root+'/db.sql',dump);
  await cp(root+'/original',root+'/backup',{recursive:true});
  const backup=await readFile(root+'/db.sql');
  assert.equal(hash(backup),hash(dump));
- run('mysql',[...cli,'restored'],{input:backup});
+ run(driver,[...cli,'restored'],{input:backup});
  await cp(root+'/backup',root+'/restored',{recursive:true});
  app('scripts/migrate.ts','restored');
  assert.deepEqual(await snapshot('restored'),before);
@@ -123,7 +131,7 @@ try{
     encoding: 'utf8',
     env: {
      ...env, APP_CONFIG_CACHE: `${root}/unused.php`, APP_ENV: 'testing', APP_DEBUG: 'false', APP_KEY: `base64:${randomBytes(32).toString('base64')}`,
-     DB_CONNECTION: 'mysql', DB_HOST: 'localhost', DB_SOCKET: socketPath, DB_DATABASE: 'restored',
+     DB_CONNECTION: driver, DB_HOST: 'localhost', DB_SOCKET: socketPath, DB_DATABASE: 'restored',
      DB_USERNAME: 'cafe_check', DB_PASSWORD: password, LOG_CHANNEL: 'stderr'
     }
    });
@@ -150,7 +158,7 @@ try{
    TEST_DATABASE_URL:'mysql://cafe_check:'+password+'@localhost/restored',TEST_STORAGE_ROOT:root+'/restored'
   }});
   assert.deepEqual(JSON.parse(staging).alerts,[]);
-  console.log('Enhance Test preflight passed against restored MySQL.');
+  console.log('Enhance Test preflight passed against restored database.');
   const workspace=root+'/workspace';
   await mkdir(workspace+'/private',{recursive:true});
   for(const entry of ['package.json','tsconfig.json','scripts','server','migrations','dist','tests','web']){
@@ -163,7 +171,9 @@ try{
    const auth = {...options,env:{...options.env,TEST_DATABASE_URL:'mysql://root@localhost/coffee_test',TEST_STORAGE_ROOT:`${root}/auth`}};
    run('npm',['run','migrate'],auth);
    run('npm',['run','seed'],auth);
-   await authDrill(auth, root);
+   app('scripts/migrate.ts','coffee_development');
+   app('scripts/seed-domain.ts','coffee_development');
+   await authDrill(auth, root, driver);
   }
   for(const task of ['migrate','seed','test','test:db','test:browser:demo','test:browser','test:browser:phase3','test:browser:phase6']){
    const result=run('npm',['run',task],options);

@@ -15,7 +15,7 @@ final class ProbeTest extends TestCase
 
     public function testProductionDatabaseIsRejected(): void
     {
-        config(['database.connections.mysql.database' => 'coffee_production']);
+        config(['database.default' => 'mariadb', 'database.connections.mariadb.database' => 'coffee_production']);
         $this->getJson('/api/ready')->assertStatus(503)->assertExactJson(['status' => 'unavailable']);
     }
 
