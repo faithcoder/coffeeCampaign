@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 return [
+    'admin' => env('CAMPAIGN_ADMIN_ENABLED', false),
     'delivery' => env('CAMPAIGN_DELIVERY_ENABLED', false),
     'worker' => env('CAMPAIGN_WORKER_ENABLED', false),
     'smtp_host' => env('TEST_SMTP_HOST'),

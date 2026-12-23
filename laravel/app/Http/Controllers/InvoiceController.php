@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers;
 
+use App\Services\Admin\AuditDetail;
 use App\Services\Auth\Access;
 use App\Services\Campaigns\InvoiceIntake;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -61,7 +62,7 @@ final class InvoiceController
         $events = DB::table('audit_events')->where('action', 'upmind.request')
             ->orderByDesc('created_at')->orderByDesc('id')->limit(30)->get(['id','created_at','detail']);
         foreach ($events as $event) {
-            $event->detail = json_decode($event->detail);
+            $event->detail = AuditDetail::read($event->detail);
             $event->created_at = \Carbon\CarbonImmutable::parse($event->created_at, 'UTC')->toISOString();
         }
         return response()->json([

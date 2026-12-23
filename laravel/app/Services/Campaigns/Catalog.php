@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Campaigns;
 
+use App\Services\Admin\AuditDetail;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
@@ -22,6 +23,22 @@ final class Catalog
     public function admin(string $section, array $params): array
     {
         [$source, $fields, $priority] = match ($section) {
+            'customers' => [
+                DB::table('users as u')->where('u.role', 'customer')->select('u.id', 'u.name', 'u.email', 'u.created_at')
+                    ->selectSub(DB::table('invoice_requests')->select('phone_unverified')->whereColumn('email_key', 'u.email')
+                        ->where('phone_unverified', '<>', '')->orderByDesc('created_at')->orderByDesc('id')->limit(1), 'phone')
+                    ->selectSub(DB::table('vouchers')->selectRaw('COUNT(*)')->whereColumn('user_id', 'u.id'), 'vouchers'),
+                ['name', 'email', 'phone'], null,
+            ],
+            'audit' => [
+                DB::table('audit_events as a')->leftJoin('users as u', 'u.id', '=', 'a.actor_id')
+                    ->select('a.id', 'a.action', 'a.entity_id', 'a.created_at', 'a.detail', 'u.name as actor'),
+                ['actor', 'action', 'entity_id'], null,
+            ],
+            'redemptions' => [
+                DB::table('redemptions')->select('id', 'reference', 'bill_poisha', 'discount_poisha', 'created_at'),
+                ['reference'], null,
+            ],
             'deliveries' => [
                 DB::table('delivery_outbox')->select('id', 'delivery_key', 'kind', 'state', 'attempts', 'next_run', 'last_error', 'created_at'),
                 [], null,
@@ -91,7 +108,12 @@ final class Catalog
             $query->orderByRaw($section === 'receipts' ? '(status = ?) DESC' : '(state = ?) DESC', [$priority]);
         }
         $items = $query->orderByDesc('created_at')
-            ->orderByDesc('id')->get()->map(fn ($item) => self::dates((array)$item))->all();
+            ->orderByDesc('id')->get()->map(function ($item) use ($section) {
+                if ($section === 'audit') {
+                    $item->detail = AuditDetail::read($item->detail);
+                }
+                return self::dates((array) $item);
+            })->all();
         return isset($current) ? compact('items', 'total', 'current') : $items;
     }
 

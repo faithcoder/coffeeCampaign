@@ -24,7 +24,7 @@ final class CampaignAccess
         $actor = $this->sessions->current($request);
         $allowed = match ($scope) {
             'own' => ['admin', 'partner', 'customer'],
-            'admin', 'issue' => ['admin'],
+            'admin', 'issue', 'staff' => ['admin'],
             'branch' => ['admin', 'partner'],
             'partner' => ['partner'],
             'customer' => ['customer'],
@@ -33,6 +33,17 @@ final class CampaignAccess
         };
         if (!in_array($actor->role, $allowed, true)) {
             Access::reject(403, 'forbidden', 'Access denied.');
+        }
+        if ($scope === 'staff') {
+            if (!$actor->staffAccess) {
+                Access::reject(403, 'staff_only', 'Sign in with your administrator password.');
+            }
+            if (!$request->isMethodSafe()) {
+                if (!$actor->recent) {
+                    Access::reject(403, 'expired', 'Sign in again before managing users.');
+                }
+                Access::limit('staff-management:'.$actor->id, 30, 3600);
+            }
         }
         if ($scope === 'issue') {
             if (!$actor->recent) {

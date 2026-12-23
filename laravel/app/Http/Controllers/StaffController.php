@@ -1,0 +1,56 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Http\Controllers;
+
+use App\Services\Admin\StaffAccounts;
+use App\Services\Auth\Access;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+
+final class StaffController
+{
+    private const EMAIL = 'required|string|email:filter|max:254';
+    private const PASSWORD = 'required|string|min:12|max:128';
+
+    public function __construct(private StaffAccounts $accounts)
+    {
+    }
+
+    private function fields(Request $request, array $rules): array
+    {
+        if (array_diff_key($request->all(), $rules)) {
+            Access::reject(422, 'invalid_fields', 'Unexpected administrator fields.');
+        }
+        return $request->validate($rules);
+    }
+
+    public function index(Request $request): JsonResponse
+    {
+        return response()->json($this->accounts->listing($request->user()));
+    }
+
+    public function create(Request $request): JsonResponse
+    {
+        $data = $this->fields($request, ['email' => self::EMAIL, 'password' => self::PASSWORD]);
+        $this->accounts->create($request->user(), strtolower($data['email']), $data['password']);
+        return response()->json(['created' => true], 201);
+    }
+
+    public function reset(Request $request, string $id): JsonResponse
+    {
+        $data = $this->fields($request, ['password' => self::PASSWORD]);
+        $this->accounts->reset($request->user(), $id, $data['password']);
+        return response()->json(['signedOut' => $request->user()->id === $id]);
+    }
+
+    public function manage(Request $request, string $id): JsonResponse
+    {
+        $rules = ['action' => 'required|in:email,remove', 'previous' => 'required|string|max:254'];
+        $data = $this->fields($request, $rules + ($request->input('action') === 'remove'
+            ? ['confirmed' => 'required|boolean:strict|accepted'] : ['email' => self::EMAIL]));
+        $this->accounts->change($request->user(), $id, $data);
+        return response()->json(['updated' => true]);
+    }
+}
