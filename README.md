@@ -6,7 +6,7 @@ For optional [live SMTP and BulkSMSBD delivery](docs/enhance-delivery.md), use t
 
 For Enhance GitHub deployments, follow the first-time setup before using `bash scripts/deploy-enhance.sh` and publishing `laravel/public`. For manual uploads, run `npm run build:enhance` locally. The standalone Test release runs on PHP and local MariaDB without a Node service. It requires an empty, separate Test database and private storage. Keep the existing website available for rollback. The Node commands below apply to the original application and local verification.
 
-Upmind submits eligible invoice data to `POST /api/integrations/upmind/vouchers`. Laravel performs no billing API lookup. Intake defaults off for direct tests. See [the Test routing and eligibility rules](DEPLOYMENT.md#campaigns-and-inbound-invoices).
+For the current Laravel receiver, follow the [Upmind v2 upgrade and activation guide](docs/upmind-enhance.md). Existing Enhance installations require the explicit 056 to 057 upgrade. The original v1 invoice endpoint is disabled on Enhance.
 
 ## Original Node deployment and staff access
 

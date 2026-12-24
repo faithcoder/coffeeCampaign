@@ -1,5 +1,7 @@
 # Test Laravel directly on campaign.eyhost.top
 
+Existing Laravel schema 056 requires the [one-time Upmind v2 upgrade](upmind-enhance.md) before normal deployment. Keep integration switches off until setup is complete.
+
 For optional [live SMTP and BulkSMSBD delivery](enhance-delivery.md), use the owner switch after setup. The default installation keeps messages local.
 
 This procedure temporarily replaces the application serving the existing hostname. There is no staging domain. Use a maintenance window, restrict the site to your testers at the edge and origin, and use fictional data. Keep the old release, database and evidence intact. If normal users need uninterrupted access, postpone the switch. Pushing this branch does not switch Enhance.
