@@ -12,6 +12,7 @@ import {Deliveries} from './Deliveries';
 import {Redemptions} from './Redemptions';
 import '@fontsource-variable/inter';
 import './admin.css';
+import {Logo,Copyright} from './Brand';
 
 import {type Api,initials} from './AdminShared';
 const groups=[
@@ -64,7 +65,7 @@ export function Admin({api,user,error,logout,localInbox}:{localInbox:boolean;api
     {['Requests','Receipts'].includes(name)&&Number(tasks[name.toLowerCase()])>0&&<b>{tasks[name.toLowerCase()]}</b>}
    </button>)}</div>)}
  </nav>;
- const brand=<div className="brand"><span className="brandMark"><i/><i/><i/></span><span>hosting<span>.com</span></span></div>;
+ const brand=<div className="brand"><Logo/></div>;
  const notices=[['Requests','Requests to review'],['Receipts','Receipts to check'],['Payouts','Batches to approve'],['Deliveries','Failed deliveries']];
  return <div className={'console'+(compact?' compact':'')}>
   <div className="rail">{brand}{nav}
@@ -108,6 +109,7 @@ export function Admin({api,user,error,logout,localInbox}:{localInbox:boolean;api
      page==='Redemptions'?<Redemptions api={api}/>:
      <Records key={page} api={api} page={page} create={creating} changed={()=>setRev(n=>n+1)}/>}
    </div>
+   <Copyright/>
   </div>
  </div>
 }

@@ -2,17 +2,18 @@ import {useEffect,useState} from 'react';
 type Api=(path:string,body?:unknown)=>Promise<any>;
 export function Staff({api,owner=false,create=false,done,legacy}:{api:Api;owner?:boolean;create?:boolean;done?:()=>Promise<void>;legacy?:()=>void}){
  const [revision,refresh]=useState(0);
+ const [adding,setAdding]=useState(false);
  const [busy,setBusy]=useState(false),[message,setMessage]=useState('');
- return <section className={create?'history':'login'}>
-  <h2>{create?'Add Users':owner?'Super admin sign-in':'Administrator sign-in'}</h2>
-  {create&&<p>Administrators can manage users and all settings. They sign in at /staff.</p>}
-  <form onSubmit={async e=>{
+ return <section className={create?'adminDirectory':'login'}>
+  {create?<div className="directoryTop"><div><h2>Administrators</h2><p>Manage sign-in access to the campaign dashboard.</p></div>
+   <button type="button" aria-expanded={adding} onClick={()=>{setAdding(!adding);setMessage('')}}>{adding?'Cancel':'Add user'}</button></div>:<h2>{owner?'Super admin sign-in':'Administrator sign-in'}</h2>}
+  {(!create||adding)&&<form onSubmit={async e=>{
    e.preventDefault();if(busy)return;
    const form=e.currentTarget,fields=Object.fromEntries(new FormData(form));
    setBusy(true);setMessage('');
    try{
     if(create){
-     await api('/admin/users',fields);form.reset();refresh(n=>n+1);setMessage('Administrator added for '+fields.email);return;
+     await api('/admin/users',fields);form.reset();setAdding(false);refresh(n=>n+1);setMessage('Administrator added for '+fields.email);return;
     }
     await api('/auth/password',{...fields,superLogin:owner});
     await done?.();
@@ -23,23 +24,30 @@ export function Staff({api,owner=false,create=false,done,legacy}:{api:Api;owner?
     {create&&<small>Use at least 12 characters.</small>}
    <button disabled={busy}>{busy?'Please wait…':create?'Add administrator':'Sign in'}</button>
    {legacy&&<button type="button" className="quiet" onClick={legacy}>Use a verification code</button>}
-  </form>
+  </form>}
   <p role="status">{message}</p>
   {create&&<Directory api={api} revision={revision}/>}
  </section>
 }
 type Member={id:string;email:string;has_password:number;owner:boolean;canManage:boolean;canReset:boolean};
 function Directory({api,revision}:{api:Api;revision:number}){
+ const [search,setSearch]=useState(''),[loading,setLoading]=useState(true);
  const [action,setAction]=useState<'email'|'remove'|'password'>('password');
  function start(user:Member,next:typeof action){setMessage('');setAction(next);setTarget(user)}
  const [users,setUsers]=useState<Member[]>([]),[target,setTarget]=useState<Member>(),[message,setMessage]=useState(''),[busy,setBusy]=useState(false);
- useEffect(()=>{api('/admin/users').then(setUsers).catch(e=>setMessage(e.message))},[api,revision]);
- return <div className="wrap">
-  <h3>Administrators ({users.length})</h3>
-  {users.map(u=><div key={u.id} className="history" style={{overflowWrap:'anywhere'}}>
-   <strong>{u.email}</strong>
-   <p>{u.owner?'Super admin':'Administrator'} · {u.has_password?'Password set':'Verification code login'}</p>
-   <div style={{display:'flex',flexWrap:'wrap',gap:8}}>
+ useEffect(()=>{let current=true;setLoading(true);setSearch('');setTarget(undefined);
+  api('/admin/users').then(list=>{if(current)setUsers(list)}).catch(e=>{if(current)setMessage(e.message)}).finally(()=>{if(current)setLoading(false)});
+  return ()=>{current=false}
+ },[api,revision]);
+ const filtered=users.filter(u=>u.email.toLowerCase().includes(search.trim().toLowerCase()));
+ return <div className="staffList">
+  <div className="directorySearch"><input type="search" aria-label="Search administrators" placeholder="Search by email" value={search} onChange={e=>{setTarget(undefined);setSearch(e.target.value)}}/>
+  <span>{loading?'Loading…':filtered.length+' of '+users.length+' accounts'}</span></div>
+  {!loading&&!filtered.length&&!message&&<p>No matching administrators.</p>}
+  {filtered.map(u=><div key={u.id} className="history memberRecord">
+   <div><strong>{u.email}</strong>
+   <small>{u.owner?'Super admin':'Administrator'} · {u.has_password?'Password set':'Verification code login'}{!u.canManage&&(u.owner?' · Protected':' · Your account')}</small></div>
+   <div className="memberActions">
    {u.canManage&&<button className="quiet" disabled={busy} onClick={()=>start(u,'email')}>Edit email</button>}
    {u.canReset&&<button className="quiet" disabled={busy} onClick={()=>start(u,'password')}>Reset password</button>}
    {u.canManage&&<button className="quiet" style={{color:'#ab2635'}} disabled={busy} onClick={()=>start(u,'remove')}>Remove</button>}

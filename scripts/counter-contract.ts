@@ -79,6 +79,12 @@ try {
     'SELECT v.id FROM vouchers v JOIN invoice_requests i ON i.id=v.request_id WHERE i.invoice_number=?',
     [payload.invoiceNumber],
   );
+  await expectHttp(200,'/admin/templates/ready_voucher',admin,{
+    revision:0,subject:'Voucher for your visit',body:'Welcome {email}! {offer} {code} {expiry} {invoice} {url}',
+  });
+  await expectHttp(200,'/admin/templates/manual_voucher',admin,{
+    revision:0,body:'Redeem {code} by {expiry}. {invoice} {url}',
+  });
   const resend='/admin/vouchers/'+voucher.id+'/resend';
   const resendData={channel:'email',reason:'Customer requested',requestId:randomUUID()};
   await expectHttp(403,resend,customer,resendData);
@@ -87,6 +93,11 @@ try {
   await expectHttp(200,resend,admin,{...resendData,channel:'sms',requestId:randomUUID()});
   assert.equal((await rows(db,"SELECT id FROM delivery_outbox WHERE delivery_key LIKE ?",['reissue:%:'+voucher.id+':%'])).length,2);
   assert.equal((await rows(db,"SELECT id FROM delivery_outbox WHERE delivery_key=?",['voucher-ready:'+voucher.id])).length,1);
+  const sent=await rows(db,'SELECT kind,payload FROM delivery_outbox WHERE delivery_key LIKE ?', ['reissue:%:'+voucher.id+':%']);
+  const mail=sent.find(r=>r.kind==='email')!.payload;
+  assert.equal(mail.subject,'Voucher for your visit');
+  assert(mail.message.includes(customer.email));
+  assert.match(sent.find(r=>r.kind==='sms')!.payload.message,/^Redeem HC-[0-9]{4} by/);
   const request = { voucherId: voucher.id, outletId, bill: '400', acknowledged: true };
   await expectHttp(409, '/intents', customer, request);
   await expectHttp(200, `/admin/partner-outlets/${outletId}/publish`, admin, {});

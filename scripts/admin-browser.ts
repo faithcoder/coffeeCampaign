@@ -40,6 +40,13 @@ try {
   }
   const nav = page.getByRole('navigation', { name: 'Administration' });
   await nav.getByRole('button', { name: 'Settings' }).click();
+  const directory=page.getByLabel('Search administrators');
+  await directory.fill(email);
+  await expect(page.locator('.memberRecord')).toHaveCount(1);
+  await directory.clear();
+  const activeAdmins=await rows(db,"SELECT id FROM users WHERE role='admin' AND email NOT LIKE 'removed:%'");
+  await expect(page.locator('.memberRecord')).toHaveCount(activeAdmins.length);
+  await page.getByRole('button',{name:'Add user',exact:true}).click();
   const added = randomUUID() + '@example.test';
   await page.getByLabel('Email', { exact: true }).fill(added);
   await page.getByLabel('Initial password').fill(randomUUID());
@@ -51,6 +58,30 @@ try {
   await row.getByRole('button', { name: 'Remove', exact: true }).click();
   await row.getByRole('button', { name: 'Confirm removal' }).click();
   await expect(page.getByText('Removed ' + added + '.', { exact: true })).toBeVisible();
+  await page.getByRole('link',{name:'Email & SMS'}).click();
+  await page.getByRole('button',{name:'Email templates'}).click();
+  await page.getByLabel('Message template').selectOption({label:'Voucher ready'});
+  await page.getByRole('button',{name:'Add template'}).click();
+  await page.getByLabel('Template name').fill('Weekend reminder');
+  await page.getByLabel('Subject',{exact:true}).fill('Weekend voucher');
+  await page.getByRole('button',{name:'Save template'}).click();
+  await expect(page.getByText(/Template saved/)).toBeVisible();
+  page.once('dialog',dialog=>dialog.accept());
+  await page.getByRole('button',{name:'Use for future messages'}).click();
+  await expect(page.getByText(/Active template updated/)).toBeVisible();
+  await page.reload();
+  await page.getByRole('button',{name:'Email templates'}).click();
+  await page.getByLabel('Message template').selectOption({label:'Voucher ready'});
+  await expect(page.getByLabel('Subject',{exact:true})).toHaveValue('Weekend voucher');
+  await page.getByRole('button',{name:'SMS templates'}).click();
+  await page.getByLabel('Message template').selectOption({label:'Shop verification'});
+  await page.getByLabel('Message text').fill('{posCode} {name} {phone} BDT {amount}');
+  await page.getByRole('button',{name:'Preview with sample data'}).click();
+  await expect(page.getByText('HC-7K4M Demo Customer 01700000000 BDT 400.00')).toBeVisible();
+  for(const width of [320,390,768,1440]){
+    await page.setViewportSize({width,height:844});
+    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  }
   await nav.getByRole('button', { name: 'Audit' }).click();
   await page.getByLabel('Search audit').fill('admin.removed');
   await page.getByRole('button', { name: 'View details' }).first().click();

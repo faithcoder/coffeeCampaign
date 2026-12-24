@@ -1,0 +1,96 @@
+.hostingLogo{display:block;width:166px;height:auto;max-width:100%;object-fit:contain}
+.campaignShell,.console .desk{min-height:100dvh;display:flex;flex-direction:column}
+.campaignShell>main{width:100%}
+.campaignCopyright,.console .campaignCopyright{margin-top:auto;justify-content:center;align-items:center;text-align:center;font:400 12px/1.5 'Inter Variable',sans-serif;color:#526c62;padding:20px;border:0}
+.signInPage{background:#f5f8f6;color:#112f27;font-family:'Inter Variable',sans-serif}
+.signInPage>header{justify-content:center;padding:28px 20px 0;border:0;background:transparent}
+.signInPage .headerActions{display:none}
+.signInPage main{max-width:530px;margin:auto;padding:32px 18px}
+.signInPage .welcome{display:flex;flex-direction:column;align-items:stretch;gap:24px;text-align:center}
+.signInPage .eyebrow{display:none}
+.signInPage h1{font-size:clamp(27px,6vw,37px);letter-spacing:-1.5px;margin:0;line-height:1.16}
+.signInPage .intro{font-size:15px;margin:10px auto 0;color:#536a62;text-wrap:balance}
+.signInPage .login{padding:clamp(20px,5vw,34px);border:1px solid #dbe6df;border-radius:18px;box-shadow:0 10px 32px #183c2c08}
+.signInPage h2{font-size:21px;margin:0;letter-spacing:-.55px}
+.signInPage .login p{margin:8px 0 18px;font-size:14px;line-height:1.5;text-wrap:balance}
+.signInPage .login label{text-align:left;margin:18px 0 0;font-size:14px;font-weight:560;gap:7px}
+.signInPage .login :is(button,input,select){border-radius:9px;width:100%;min-height:48px;font:inherit}
+.signInPage .login :is(input,select){font-size:16px;font-weight:420;border:1px solid #c9d9d1;padding:11px 13px;background:white}
+.signInPage .login button{margin:20px 0 0;font-weight:600;font-size:15px}
+.signInPage .login p:empty,.console .userSetup p:empty{display:none}
+.console .brand .hostingLogo,.couponBrand .hostingLogo{filter:brightness(0) invert(1)}
+.compact .rail .brand .hostingLogo{width:38px;height:43px;object-fit:cover;object-position:left}
+.couponBrand .hostingLogo{width:135px;max-width:56%}
+main .billReceipt{max-width:660px;margin:20px auto;background:#fff;border:1px solid #d9e4de;padding:clamp(18px,4vw,32px);border-radius:16px}
+.billReceipt h2{letter-spacing:-.7px}
+.billReceipt p{font-size:14px;line-height:1.55}
+.billReceipt .receiptCode{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;background:#eff7f2;padding:14px 16px}
+.billReceipt .posCode{font-size:21px;letter-spacing:1px}
+.billReceipt .billLines{display:grid;grid-template-columns:minmax(0,1fr) minmax(80px,46%);gap:0;margin:16px 0 20px;font-size:14px;align-items:stretch}
+.billLines :is(dt,dd){margin:0;padding:12px 0;border-top:1px solid #e2eae6;overflow-wrap:anywhere}
+.billLines dt{color:#51655d}
+.billLines dd{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+.billLines .billTotal{border-top:1px dashed #8ca79a;font-size:17px;font-weight:700;color:#07583d;padding-top:17px}
+.billReceipt>button{margin:12px 8px 0 0}
+.photoPicker,.console .photoPicker{position:relative;display:flex;flex-direction:row;gap:12px;align-items:center;cursor:pointer;border:1px dashed #8aad9e;border-radius:12px;background:#f7fbf9;padding:16px;min-width:0;margin:16px 0;color:#115940}
+.photoPicker:hover,.photoPicker:focus-within{background:#eef7f1;border-color:#086348}
+.photoPicker:focus-within{outline:2px solid #086348}
+.photoPicker input[type=file],.console .photoPicker input[type=file]{position:absolute;inset:0;opacity:0;width:100%;height:100%;margin:0;cursor:pointer}
+.photoPicker span{min-width:0;flex:1;font-size:14px;overflow-wrap:anywhere}
+.photoPicker small{display:block;font-weight:400;color:#586b62;font-size:12px;margin-top:4px}
+.photoPicker b{font-size:13px;padding:8px 11px;border:1px solid #cbddd3;border-radius:8px;background:#fff}
+.console .userSetup>section.adminDirectory{display:block;margin:0;background:none}
+.console .directoryTop,.console .directorySearch,.console .staffList .memberRecord,.console .memberActions{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.console .adminDirectory .directoryTop p,.console .adminDirectory .directoryTop h2{margin:0}
+.console .adminDirectory>form,.console .memberRecord form{max-width:560px;padding:18px;background:#f5f8f6;border-radius:10px}
+.console .directorySearch{margin:20px 0 14px;font-size:13px;color:#52655c}
+.console .directorySearch input{max-width:360px}
+.console .memberRecord>div:first-child{overflow-wrap:anywhere;flex:1 1 220px}
+.console .memberRecord form{flex:1 0 100%;max-width:100%}
+.console .memberActions{gap:7px;justify-content:flex-start}
+.console .memberActions button{padding:7px 10px;min-height:36px}
+@media(max-width:480px){.photoPicker svg{display:none}.billReceipt>button{width:100%}.console .memberActions button{flex:auto}}
+.console .messageTabs,.console .templateLibrary{grid-column:1/-1}
+.console .messageTabs,.console .toolButtons,.console .tokenButtons{display:flex;flex-wrap:wrap;gap:8px}
+.console .messageTabs{border-bottom:1px solid var(--border);padding-bottom:14px}
+.console .messageTabs button[aria-pressed=true]{background:#e7f4ed;color:#07553c;border-color:#a6cdba}
+.console .providerCard{display:flex;flex-direction:column}
+.console .providerCard form{display:grid;gap:14px;padding:12px 0 16px}
+.console .providerCard form[inert]{opacity:.74}
+.console .providerCard label,.console .templateLibrary label{display:grid;gap:6px;margin:0;align-content:start}
+.console .providerCard :is(input,select),.console .templateLibrary :is(input,select,textarea){width:100%}
+.console .providerCard h4{font-size:14px;margin:0 0 3px}
+.console .providerSave{width:fit-content;margin-top:4px}
+.console .providerTools{margin-top:auto}
+.console .providerCheck,.console .providerTest{border-top:1px solid var(--border);padding:16px 0;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}
+.console .providerTest{align-items:flex-end}
+.console .providerTest label{flex:1 1 180px}
+.console .providerLocal{border-top:1px solid var(--border);padding-top:14px;font-size:13px}
+.console .providerLocal summary{cursor:pointer;font-weight:600;color:var(--primary);padding:5px 0}
+.console .providerCard p[role=status]:not(:empty){padding:12px 14px;border-radius:9px;background:#f2f6f4;color:#1e4338;margin-top:12px}
+.console .providerCard p:empty{display:none}
+.console .templateSelectors,.console .templateEdit{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+.console .templateSelectors{border-block:1px solid var(--border);padding:18px 0;margin:12px 0 22px}
+.console .templateEdit{align-items:start}
+.console .templateLibrary label+label{margin:0}
+.console .templateEdit label+label{margin-top:14px}
+.console .templateEdit textarea{font:400 14px/1.65 'Inter Variable',sans-serif;resize:vertical}
+.console .templateEdit small{margin:8px 0}
+.console .tokenButtons button{font:12px ui-monospace,monospace;padding:6px 10px;min-height:34px;color:var(--primary);background:#f5faf7}
+.console .toolButtons{margin-top:16px}
+.console .messagePreview{padding:20px;background:#f5f8f6;border:1px solid var(--border);border-radius:12px;overflow-wrap:anywhere}
+.console .messagePreview h3{display:flex;align-items:center;gap:9px;margin:0 0 18px}
+.console .messagePreview p{white-space:pre-wrap;color:#354b42;font-size:14px;line-height:1.65;margin-bottom:0}
+@media(max-width:800px){
+ .console .templateSelectors,.console .templateEdit{grid-template-columns:1fr}
+ .console .messageTabs button,.console .toolButtons button,.console .providerCheck button,.console .providerTest button{flex:1 1 auto}
+ .console .providerSave{width:100%}
+}
+.console .desk>.canvas{width:100%;margin-block:0}
+.console .providerIdentity{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 16px;align-items:baseline;font-size:13px;padding:14px;background:#f5f8f6;border-radius:9px;margin:6px 0 18px}
+.console .providerIdentity :is(dt,dd){margin:0;font-size:inherit;overflow-wrap:anywhere}
+.console .providerIdentity dt{color:#506c61;font-weight:450}
+.console .providerIdentity dd{text-align:right;font-weight:570}
+.console .templateLibrary textarea{min-height:142px}
+.console .templateEdit .tokenButtons button{flex:none}
+.standee img.hostingLogo{width:170px;max-width:100%;margin:0 auto 16px}

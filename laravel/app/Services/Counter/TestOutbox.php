@@ -17,8 +17,9 @@ final class TestOutbox
     public function message(string $key, string $template, string $to, array $fields): void
     {
         $name = $template === 'login_otp' ? $fields['channel'].'_login' : $template;
-        [$kind, $text, $revision] = $this->templates->message($name, $fields);
+        [$kind, $text, $revision, $subject] = $this->templates->message($name, $fields);
         $this->enqueue($key, $kind, [
+            ...($subject ? ['subject' => $subject] : []),
             'to' => $to, 'template' => $template, 'message' => $text, 'templateRevision' => $revision,
         ] + array_intersect_key($fields, array_flip(['url','code','posCode','intentId'])));
     }

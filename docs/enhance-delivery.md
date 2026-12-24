@@ -53,3 +53,13 @@ The application submits one form-encoded HTTPS POST per SMS to BulkSMSBD using a
 | 1012 | Ask the provider about Bengali text requirements for this sender. |
 | 1031 | Complete account verification. |
 | 1032 | Confirm the website's outbound IP with the host and have BulkSMSBD approve it. |
+
+## Email and SMS templates
+
+Sign in as the Super Admin and open Settings → Email & SMS. The Delivery settings tab groups credentials, live connection checks and test sends by provider. Local checks use the Test inbox without contacting the provider.
+
+Open Email templates or SMS templates. Choose the event that should send the message. The active template is used for new jobs. Add template creates a named copy for that event. Use a distinct name of up to 24 letters, digits, spaces, underscores or hyphens. Email subjects are plain text. Click a variable to insert it at the cursor in the body. Include each required variable once. Shop verification appends the POS code automatically unless you place {posCode} in the message yourself. The three BulkSMSBD verification-code formats are read-only.
+
+Preview with sample data before saving changed text. Saving the active template changes future messages immediately. Saving a named version keeps it separate until you click Use for future messages and confirm. This copies the subject and text to the active template. Editing the named copy later does not change the active version. Use default text, preview and save to restore the original. Previously queued messages keep their contents.
+
+Settings → Add Users lists active administrators for staff signed in with a password. Search by email, select Remove and confirm to revoke another administrator's access and end their sessions. Your own account and the Super Admin cannot be removed.

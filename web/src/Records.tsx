@@ -1,3 +1,4 @@
+import {PhotoPicker} from './Brand';
 import {PartnerProfile} from './PartnerProfile';
 import {useEffect,useState} from 'react';
 import {AdminTable,Modal,Facts,Pager} from './AdminTable';
@@ -128,7 +129,7 @@ export function Records({page,api,create,changed}:{page:string,api:Api,create:bo
       <div className="coordinateFields"><label>Test transfer method<input required name="method" maxLength={120}/></label>
       <label>Test transfer reference<input required name="reference" maxLength={255}/></label></div>
       <label>Transfer date (Bangladesh)<input type="date" name="transferDate" required/></label>
-      <label>Private transfer proof (JPEG, PNG or WebP up to 10 MB)<input type="file" name="proof" accept="image/jpeg,image/png,image/webp" required/></label>
+      <PhotoPicker label="Private transfer proof" name="proof"/>
       <label className="check"><input type="checkbox" name="confirmed" value="yes" required/>I checked the Test transfer against this batch total.</label>
       <button disabled={!valid}>Record simulated payment</button>
      </form>}</>}</>;

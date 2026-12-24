@@ -207,7 +207,8 @@ final class SettingsController
             Access::reject(403, 'owner_only', 'Only the Super Admin can edit delivery templates.');
         }
         Access::limit('templates:'.$actor->id, 30, 3600);
-        $data = $this->fields($request, ['body' => 'required|string|max:1000', 'revision' => 'required|integer:strict|min:0']);
-        return response()->json($this->templates->save($actor->id, $name, $data['body'], $data['revision']));
+        $data = $this->fields($request, ['body' => 'required|string|max:1000',
+            'subject' => ['sometimes','required','string','max:150','not_regex:/[\r\n\x00]/'], 'revision' => 'required|integer:strict|min:0']);
+        return response()->json($this->templates->save($actor->id, $name, $data['body'], $data['revision'], $data['subject'] ?? null));
     }
 }

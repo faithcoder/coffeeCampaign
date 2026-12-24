@@ -144,21 +144,20 @@ final class VoucherIssuer
         $url = rtrim(config('app.url'), '/').'/dashboard';
         $expires = CarbonImmutable::parse($voucher->expires_at, 'UTC')->setTimezone('Asia/Dhaka');
         $expiry = $expires->format('j F Y, H:i');
-        $subject = 'Your hosting.com Coffee & Food voucher is ready';
+        $templates = app(\App\Services\Delivery\Templates::class);
+        $values = ['invoice' => $invoice->invoice_number, 'offer' => $voucher->offer,
+            'email' => $invoice->signed_email, 'code' => $voucher->code, 'url' => $url];
         if (!$phone || !$resend) {
+            [, $message, $templateRevision, $subject] = $templates->message('ready_voucher', $values + ['expiry' => $expiry]);
             $this->queue($resend ?? (($manual ? 'manual-email:' : 'voucher-ready:').$voucher->id), 'email', [
                 'template' => 'ready_voucher', 'to' => $invoice->signed_email, 'invoiceNumber' => $invoice->invoice_number,
-                'url' => $url, 'subject' => $subject,
-                'message' => implode("\n\n", [$subject, $voucher->offer, "Invoice: $invoice->invoice_number",
-                    "Coupon code: $voucher->code", "Valid until $expiry (Bangladesh time).",
-                    "Sign in at $url with $invoice->signed_email. We’ll email you a separate one-time login code.",
-                    'Choose an eligible outlet or scan its QR code at the counter. You can use this voucher once.']),
+                'url' => $url, 'subject' => $subject, 'message' => $message, 'templateRevision' => $templateRevision,
             ]);
         }
         if ($phone) {
+            [, $message, $templateRevision] = $templates->message('manual_voucher', $values + ['expiry' => $expires->format('d/m/Y')]);
             $this->queue($resend ?? ('manual-voucher:'.$voucher->id), 'sms', [
-                'template' => 'manual_voucher', 'to' => $phone,
-                'message' => "Hosting.com invoice $invoice->invoice_number | Voucher $voucher->code | Expires ".$expires->format('d/m/Y')." | $url",
+                'template' => 'manual_voucher', 'to' => $phone, 'message' => $message, 'templateRevision' => $templateRevision,
             ]);
         }
     }

@@ -151,6 +151,7 @@ try{
    const credential=page.getByLabel(label);
    await credential.fill(randomUUID());
    await page.getByRole('button',{name:'Save '+channel+' settings'}).click();
+   await page.getByText('Local '+channel+' checks',{exact:true}).click();
    await page.getByRole('button',{name:'Check saved '+channel+' locally'}).click();
    await page.getByText('Saved '+channel+' credential opened.',{exact:false}).waitFor();
    await page.getByRole('button',{name:'Queue sample '+channel}).click();
@@ -159,8 +160,7 @@ try{
   }
   if(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth))throw new Error('Settings overflow');
  }
- await page.getByText('Example messages').click();
- await page.getByText(/Voucher ready ·/).waitFor();
+ await page.getByRole('button',{name:'SMS templates'}).click();
  await page.getByLabel('Message template').selectOption({label:'Shop verification'});
  await page.getByLabel('Message text').fill('Missing placeholders');
  await page.getByRole('button',{name:'Preview with sample data'}).click();

@@ -1,4 +1,5 @@
 import {useEffect,useState} from 'react';
+import {TemplateLibrary} from './TemplateLibrary';
 type Api=(path:string,body?:unknown)=>Promise<any>;
 type Config={channel:'email'|'sms';revision:number;configured:boolean;sender:string;senderName?:string;host?:string;port?:number;tls?:string;username?:string;endpoint?:string;provider?:string};
 const defaults:Config[]=[
@@ -34,10 +35,13 @@ function Channel({config,api,access,onSaved}:{config:Config;api:Api;access:Acces
    setMessage('Saved '+(email?'email':'SMS')+' credential opened. Sample sign-in message prepared locally ('+result.length+' characters). No provider contacted.');
   }catch(error){setMessage((error as Error).message)}finally{setBusy(false)}
  }
- return <article className="history">
+ return <article className="history providerCard">
   <h3>{email?'SMTP email':'SMS gateway'}</h3>
   {!access[saved.channel]?<p>Local inbox only</p>:!saved.configured?<p>Local inbox only · Save credentials before enabling this channel.</p>:access.mode==='test'?<p>Test inbox · {email?'SMTP authentication':'Balance check'} available now. Switch to Live to send.</p>:access.broad?.[saved.channel]?<p role="alert"><strong>{email?'Real email delivery to all valid addresses except .test':'Real SMS delivery to all Bangladesh mobile numbers (013–019). Charges may apply.'}</strong></p>:<p>{access[saved.channel]?'Allowlisted recipients only':'Local inbox only'}</p>}
-  <form inert={busy||!access.manage} onChange={()=>{setDirty(true);setMessage('')}} autoComplete="off" onSubmit={async e=>{
+  {access.mode==='live'?saved.configured&&<dl className="providerIdentity">
+   <dt>{email?'SMTP host':'Provider'}</dt><dd>{email?saved.host:saved.provider}</dd>
+   <dt>{email?'From':'Sender ID'}</dt><dd>{saved.sender}</dd>
+  </dl>:<form inert={busy||!access.manage} onChange={()=>{setDirty(true);setMessage('')}} autoComplete="off" onSubmit={async e=>{
    e.preventDefault();
    const form=e.currentTarget,fields=new FormData(form);
    const data={channel:saved.channel,revision:saved.revision,secret:fields.get('secret'),sender:fields.get('sender'),
@@ -60,20 +64,30 @@ function Channel({config,api,access,onSaved}:{config:Config;api:Api;access:Acces
     <label>Mailbox username<input name="username" required defaultValue={saved.username}/></label>
    </>:<><label>SMS provider<input name="provider" required defaultValue={saved.provider}/></label>
    <label>Gateway endpoint (optional)<input type="url" name="endpoint" placeholder="https://gateway.example.test/messages" defaultValue={saved.endpoint}/></label>
-   <small>Use BulkSMSBD with https://bulksmsbd.net/api/smsapi. Enter a fresh key below.</small></>}
+   <small>Use the HTTPS endpoint above. Enter the API key separately.</small></>}
    <label>{email?'Sender email':'Sender ID'}<input type={email?'email':'text'} name="sender" required defaultValue={saved.sender}/></label>
    <label>{email?'SMTP password':'SMS API key'}<input name="secret" type="password" autoComplete="new-password" required={!saved.configured} placeholder={saved.configured?'Saved · leave blank to keep':'Enter credential'}/></label>
-   <button disabled={busy||!access.manage}>Save {email?'email':'SMS'} settings</button>
-   {saved.configured&&<button type="button" className="quiet" disabled={busy||dirty} onClick={check}>Check saved {email?'email':'SMS'} locally</button>}
-   {saved.configured&&<button type="button" className="quiet" disabled={busy||dirty} onClick={sample}>Queue sample {email?'email':'SMS'} locally</button>}
-  </form>
+   <button className="providerSave" disabled={busy||!access.manage}>Save {email?'email':'SMS'} settings</button>
+  </form>}
   {dirty&&<small>Save changes before testing.</small>}
-  {access.hosted&&access.superUser&&!access[saved.channel]&&<p>External {email?'email':'SMS'} is off. In the shared .env set {saved.channel.toUpperCase()}_DELIVERY_MODE=allowlist and TEST_{saved.channel.toUpperCase()}_ALLOWLIST{email?' and TEST_SMTP_HOST':''}. Rebuild the Laravel configuration cache.</p>}
-  {saved.configured&&access.staff&&access.manage&&access[saved.channel]&&<>
-   <button disabled={busy||dirty} className="quiet" onClick={()=>remote(false)}>{email?'Test SMTP connection':'Check SMS balance'}</button>
-   {access.mode==='live'&&<><label>Test {email?'email':'mobile number'}<input value={recipient} type={email?'email':'tel'} onChange={e=>setRecipient(e.target.value)}/></label>
-   <button disabled={busy||dirty||!recipient.trim()} onClick={()=>remote(true)}>Send test {email?'email':'SMS'}</button></>}
-  </>}
+  {access.hosted&&access.superUser&&!access[saved.channel]&&<p>External delivery is disabled for this channel in Enhance.</p>}
+  {saved.configured&&access.manage&&<div className="providerTools">
+   {access.staff&&access[saved.channel]&&<div className="providerCheck">
+    <div><h4>{email?'Mail server':'Gateway balance'}</h4><small>{email?'Verify the saved connection.':'Check your BulkSMSBD credit.'}</small></div>
+    <button disabled={busy||dirty} className="quiet" onClick={()=>remote(false)}>{email?'Test SMTP connection':'Check SMS balance'}</button>
+   </div>}
+   {access.staff&&access[saved.channel]&&access.mode==='live'&&<div className="providerTest">
+    <label>Test {email?'email':'mobile number'}<input placeholder={email?'name@example.com':'017XXXXXXXX'} autoComplete="off" value={recipient} type={email?'email':'tel'} onChange={e=>setRecipient(e.target.value)}/></label>
+    <button disabled={busy||dirty||!recipient.trim()} onClick={()=>remote(true)}>Send test {email?'email':'SMS'}</button>
+   </div>}
+   <details className="providerLocal"><summary>Local {email?'email':'SMS'} checks</summary>
+    <small>Preview a sample without contacting the provider.</small>
+    <div className="toolButtons">
+     <button type="button" className="quiet" disabled={busy||dirty} onClick={check}>Check saved {email?'email':'SMS'} locally</button>
+     <button type="button" className="quiet" disabled={busy||dirty} onClick={sample}>Queue sample {email?'email':'SMS'} locally</button>
+    </div>
+   </details>
+  </div>}
   <p role="status">{message}</p>
  </article>
 }
@@ -82,6 +96,7 @@ export function DeliverySettings({api}:{api:Api}){
  const [items,setItems]=useState<Config[]>(),[error,setError]=useState('');
  const [access,setAccess]=useState<Access>();
  const [saving,setSaving]=useState(false);
+ const [view,choose]=useState<'providers'|'email'|'sms'>('providers');
  async function switchMode(mode:Access['mode']){
   if(!access||saving||mode===access.mode)return;
   const scope=(channel:'email'|'sms')=>!access[channel]||!items?.some(i=>i.channel===channel&&i.configured)?'local only':access.broad?.[channel]?'all eligible recipients':'approved recipients only';
@@ -97,63 +112,21 @@ export function DeliverySettings({api}:{api:Api}){
  useEffect(()=>{Promise.all([api('/admin/delivery-settings'),api('/admin/delivery-settings/access')])
   .then(([items,access])=>{setItems(items);setAccess(access)}).catch(e=>setError(e.message))},[api]);
  return <>
-  {access&&<div className="modeBar" data-mode={access.mode}>
+  <div className="messageTabs" role="group" aria-label="Message settings">
+   {(['providers','email','sms'] as const).map(k=><button className="quiet" key={k} aria-pressed={view===k} onClick={()=>choose(k)}>{k==='providers'?'Delivery settings':k==='email'?'Email templates':'SMS templates'}</button>)}
+  </div>
+  {error&&<p role="alert">{error}</p>}
+  {view!=='providers'?<TemplateLibrary key={view} api={api} channel={view} editable={!!access?.manage}/>:<>
+  {access&&<div className="modeBar"  data-mode={access.mode}>
    <div><h3>Delivery mode</h3><p role="status">{access.mode==='live'?'Live · Configured channels send new messages to approved recipients. SMS charges may apply.':'Test · Messages stay local. Live applies only to new messages from configured channels.'}</p></div>
    <div role="group" aria-label="Delivery mode">{(['test','live'] as const).map(m=>
     <button key={m} type="button" aria-pressed={access.mode===m} disabled={!items||!access.staff||!access.manage||saving||(m==='live'&&!access.email&&!access.sms)} onClick={()=>switchMode(m)}>{m==='test'?'Test':'Live'}</button>)}</div>
   </div>}
   {access?.mode==='live'&&<p>Switch to Test before adding or changing a provider.</p>}
-  {error&&<p role="alert">{error}</p>}
   {access?.hosted&&!access.manage&&<p role="status">Sign in as Super Admin to manage external delivery.</p>}
   {access&&!access.hosted&&!access.staff&&<p role="status">{access.manage?'Local previews available.':'Settings are read-only.'} For provider access, sign out and sign in with an administrator password.</p>}
   {access&&!access.keyReady&&<p className="error" role="alert">Check TEST_ENCRYPTION_KEY in Enhance. Restore the original 64-character hexadecimal key.</p>}
-  {items&&access&&defaults.map(d=><Channel onSaved={next=>setItems(prev=>[...(prev??[]).filter(i=>i.channel!==next.channel),next])} access={access} key={d.channel} config={items.find(i=>i.channel===d.channel)??d} api={api}/>)}
-  <details><summary>Example messages</summary>
-   <p>Voucher ready · Check Integrations for the email sender. The Test Inbox version includes the coupon code and sign-in link.</p>
-   <p>SMS verification codes always use the required Hosting.com OTP format.</p><Templates api={api}/>
-  </details>
+  {items&&access&&defaults.map(d=><Channel onSaved={next=>setItems(prev=>[...(prev??[]).filter(i=>i.channel!==next.channel),next])} access={access} key={d.channel+access.mode} config={items.find(i=>i.channel===d.channel)??d} api={api}/>)}
+  </>}
  </>
-}
-
-type Template={name:string,label:string,channel:string,body:string,original:string,required:string[],preview:string,revision:number};
-function Templates({api}:{api:Api}){
- const [items,setItems]=useState<Template[]>([]),[error,setError]=useState('');
- const [index,setIndex]=useState(0);
- useEffect(()=>{api('/admin/templates').then(items=>setItems(items.filter((item:{name:string})=>!['sms_login','verify_phone','verify_shop_phone'].includes(item.name)))).catch(e=>setError(e.message))},[api]);
- if(error)return <p role="alert">{error}</p>;
- if(!items.length)return <p>Loading templates…</p>;
- return <>
-  <label>Message template<select value={index} onChange={e=>setIndex(Number(e.target.value))}>
-   {items.map((item,i)=><option key={item.name} value={i}>{item.label}</option>)}
-  </select></label>
-  <TemplateEditor key={items[index].name} item={items[index]} api={api}
-   update={saved=>setItems(previous=>previous.map(t=>t.name===saved.name?saved:t))}/>
- </>
-}
-
-function TemplateEditor({api,item,update}:{api:Api,item:Template,update:(t:Template)=>void}){
- const [body,setBody]=useState(item.body),[preview,setPreview]=useState(item.preview);
- const [busy,setBusy]=useState(false),[message,setMessage]=useState('');
- function change(text:string){setBody(text);setPreview('');setMessage('')}
- async function submit(save:boolean){
-  setBusy(true);setMessage('');
-  try{
-   const response=await api('/admin/templates/'+item.name+(save?'':'/preview'),save?{body,revision:item.revision}:{body});
-   setPreview(response.preview);
-   if(save){
-    update({...item,...response});setBody(response.body);
-    setMessage('Saved for future messages. Queued messages keep their original text.');
-   }
-  }catch(e){setMessage((e as Error).message)}finally{setBusy(false)}
- }
- return <article className="history wrap">
-  <p>{item.channel.toUpperCase()} · Revision {item.revision}</p>
-  <p>Include each placeholder once. {item.required.join(' ')}</p>
-  <label>Message text<textarea rows={5} style={{width:'100%',font:'inherit'}} value={body} maxLength={1000} disabled={busy} onChange={e=>change(e.target.value)}/></label>
-  <button className="quiet" disabled={busy} onClick={()=>change(item.original)}>Use default text</button>
-  <button className="quiet" disabled={busy||!body.trim()} onClick={()=>submit(false)}>Preview with sample data</button>
-  {preview&&<div className="summary" role="status"><strong>Local preview</strong><p style={{whiteSpace:'pre-wrap'}}>{preview}</p></div>}
-  <button disabled={busy||!preview||item.body===body} onClick={()=>submit(true)}>Save template</button>
-  <p role="status">{message}</p>
- </article>
 }
