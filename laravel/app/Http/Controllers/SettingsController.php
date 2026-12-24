@@ -43,7 +43,6 @@ final class SettingsController
         if (!$actor->recent) {
             Access::reject(403, 'reauthenticate', 'Sign in again to manage credentials.');
         }
-        Access::limit('delivery-settings:'.$actor->id, 20, 3600);
         return $actor->id;
     }
 
@@ -74,15 +73,23 @@ final class SettingsController
 
     public function save(Request $request): JsonResponse
     {
-        return response()->json($this->credentials->save($this->authorize($request), $request->all()));
+        $actor = $this->authorize($request);
+        Access::limit('delivery-save:'.$actor, 20, 3600);
+        return response()->json($this->credentials->save($actor, $request->all()));
     }
 
     public function mode(Request $request): JsonResponse
     {
         $actor = $this->authorize($request, true);
-        $data = $this->fields($request, ['mode' => 'required|in:test,live', 'revision' => 'required|integer:strict|min:0']);
+        $data = $this->fields($request, [
+            'mode' => 'required|in:test,live', 'revision' => 'required|integer:strict|min:0',
+            'providers' => 'sometimes|array:email,sms',
+        ]);
         if ($data['mode'] === 'live' && !DeliveryPolicy::hosted()) {
             Access::reject(422, 'restricted', 'Live delivery requires the Enhance site.');
+        }
+        if ($data['mode'] === 'live') {
+            Access::limit('delivery-enable:'.$actor, 10, 600);
         }
         return response()->json(DB::transaction(function () use ($actor, $data) {
             DB::table('delivery_mode')->insertOrIgnore(['id' => 1]);
@@ -91,9 +98,18 @@ final class SettingsController
                 Access::reject(409, 'stale', 'Delivery mode changed. Refresh this page.');
             }
             if ($data['mode'] === 'live') {
-                $channels = array_filter(['email','sms'], DeliveryPolicy::enabled(...));
+                $providers = DB::table('delivery_settings')->whereIn('channel', ['email','sms'])
+                    ->whereNotNull('encrypted_secret')->sharedLock()->pluck('revision', 'channel')
+                    ->filter(fn ($revision, $channel) => DeliveryPolicy::enabled($channel))->all();
+                $channels = array_keys($providers);
                 if (!$channels) {
-                    Access::reject(422, 'restricted', 'Enable at least one provider in the shared environment and redeploy.');
+                    Access::reject(422, 'restricted', 'Enable and save at least one provider before switching to Live.');
+                }
+                $confirmed = $data['providers'] ?? [];
+                ksort($providers);
+                ksort($confirmed);
+                if ($providers !== $confirmed) {
+                    Access::reject(409, 'stale', 'Provider settings changed. Reload and review the delivery channels.');
                 }
                 foreach ($channels as $channel) {
                     $list = explode(',', (string)config('campaign.recipients.'.$channel));
@@ -120,9 +136,11 @@ final class SettingsController
         $data = $this->fields($request, ['channel' => 'required|in:email,sms', 'to' => 'sometimes|required|string|max:254']);
         $channel = $data['channel'];
         if (!isset($data['to'])) {
+            Access::limit("delivery-probe:$channel:$actor", 5, 60);
             Access::audit($actor, 'provider.check', $channel);
             return response()->json(['message' => $this->provider->verify($channel)]);
         }
+        Access::limit("delivery-send:$channel:$actor", 10, 3600);
         if (!DeliveryPolicy::allowed($channel, $data['to'])) {
             Access::reject(422, 'recipient', 'Use an approved recipient for this channel.');
         }
@@ -143,6 +161,7 @@ final class SettingsController
     public function check(Request $request, TestOutbox $outbox, string $action): JsonResponse
     {
         $actor = $this->authorize($request);
+        Access::limit('delivery-preview:'.$actor, 20, 3600);
         $rules = ['channel' => 'required|in:email,sms', 'revision' => 'required|integer:strict|min:1'];
         $data = $this->fields($request, $rules + ($action === 'sample' ? ['sampleId' => 'required|uuid'] : []));
         return response()->json(DB::transaction(function () use ($actor, $data, $outbox) {

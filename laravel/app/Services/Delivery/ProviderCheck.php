@@ -88,13 +88,40 @@ final class ProviderCheck
         Access::reject(422, 'provider_error', 'SMTP failed. Check TLS, host, sender and mailbox credentials.');
     }
 
+    private function rejection(mixed $code): ?string
+    {
+        if (!is_string($code) && !is_int($code)) {
+            return null;
+        }
+        $reason = match ((string)$code) {
+            '1001' => 'Invalid mobile number.',
+            '1002' => 'Sender ID is incorrect or disabled.',
+            '1003' => 'Check required fields.',
+            '1005' => 'Provider internal error.',
+            '1006' => 'Balance validity unavailable.',
+            '1007' => 'Insufficient credit.',
+            '1011' => 'User not found. Check the API key.',
+            '1012' => 'This sender requires Bengali text.',
+            '1013', '1014', '1015' => 'Check sender and gateway assignment.',
+            '1016', '1017', '1019', '1021' => 'Check sender pricing with BulkSMSBD.',
+            '1018' => 'Account disabled.',
+            '1020' => 'Parent account unavailable.',
+            '1031' => 'Account verification required.',
+            '1032' => 'Ask BulkSMSBD to approve the server outbound IP.',
+            default => null,
+        };
+        return $reason ? "BulkSMSBD $code. $reason" : null;
+    }
+
     private function balance(#[\SensitiveParameter] string $secret): string
     {
         try {
             $result = Http::asForm()->withoutRedirecting()->timeout(8)
                 ->post('https://bulksmsbd.net/api/getBalanceApi', ['api_key' => $secret]);
+            $body = $result->json();
             $balance = $result->json('balance');
-            $code = $result->json('response_code') ?? $result->json('status_code') ?? $result->json('code') ?? 200;
+            $code = $result->json('response_code') ?? $result->json('status_code') ?? $result->json('code') ?? (is_array($body) ? 200 : $body);
+            $reason = $this->rejection($code);
             if ($result->successful() && in_array((string) $code, ['200', '202'], true)
                 && preg_match('/^\d+(?:\.\d+)?$/D', (string) $balance)) {
                 return 'Balance '.$balance;
@@ -102,7 +129,7 @@ final class ProviderCheck
         } catch (Throwable) {
             // Never forward provider responses, request bodies or credentials.
         }
-        Access::reject(422, 'provider_error', 'BulkSMSBD balance check failed. Check API key, approved server IP and HTTPS access.');
+        Access::reject(422, 'provider_error', $reason ?? 'BulkSMSBD balance check failed. Check API key, approved server IP and HTTPS access.');
     }
 
     private function sms(#[\SensitiveParameter] string $secret, string $sender, string $to, #[\SensitiveParameter] string $text): void
@@ -114,11 +141,7 @@ final class ProviderCheck
         $body = $result->json();
         $code = is_array($body) ? ($body['response_code'] ?? $body['status_code'] ?? $body['code'] ?? null) : $body;
         if (!$result->successful() || !in_array($code, [202, '202'], true)) {
-            $reason = match ((string)$code) {
-                '1002' => 'Sender ID unavailable.', '1007' => 'Insufficient credit.',
-                '1032' => 'Server IP is not approved.', default => 'Check provider status before resending.',
-            };
-            Access::reject(422, 'provider_error', 'BulkSMSBD did not confirm submission. '.$reason);
+            Access::reject(422, 'provider_error', $this->rejection($code) ?? 'BulkSMSBD did not confirm submission. Check provider status before resending.');
         }
     }
 }

@@ -13,11 +13,11 @@ final class Access
     public const OWNER = 'abdullah.alarif@hosting.com';
     public const DEMO = 'admin@example.test';
 
-    public static function reject(int $status, string $error, string $message): never
+    public static function reject(int $status, string $error, string $message, int $retryAfter = 60): never
     {
         $headers = ['Cache-Control' => 'no-store'];
         if ($status === 429) {
-            $headers['Retry-After'] = '60';
+            $headers['Retry-After'] = (string)$retryAfter;
         }
         throw new HttpResponseException(response()->json(['status' => 'error','error' => $error,'message' => $message], $status, $headers));
     }
@@ -29,6 +29,11 @@ final class Access
             ON DUPLICATE KEY UPDATE hits=IF(resets_at<=UTC_TIMESTAMP(3),1,hits+1),
             resets_at=IF(resets_at<=UTC_TIMESTAMP(3),VALUES(resets_at),resets_at)', [$bucket, $seconds]);
         if (DB::table('rate_limits')->where('bucket', $bucket)->value('hits') > $maximum) {
+            if (str_starts_with($key, 'delivery-')) {
+                $delay = max(1, (int) DB::table('rate_limits')->where('bucket', $bucket)
+                    ->selectRaw('CEIL(TIMESTAMPDIFF(MICROSECOND, UTC_TIMESTAMP(3), resets_at)/1000000) AS delay')->first()->delay);
+                self::reject(429, 'rate_limited', "Dashboard limit reached. Try this action again in $delay seconds.", $delay);
+            }
             self::reject(429, 'rate_limited', 'Too many attempts. Try again later.');
         }
     }

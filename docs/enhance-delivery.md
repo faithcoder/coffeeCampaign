@@ -36,3 +36,20 @@ The email wildcard excludes .test addresses. The SMS wildcard covers Bangladesh 
 Switch back to Test to stop new external jobs and invalidate queued provider submissions. Already submitted messages cannot be recalled. Test inbox entries never become real messages. If settings change, pending external jobs tied to the older settings fail closed. External submissions are attempted once. Check the provider before requesting a fresh message after a timeout or uncertain result. The delivery log records acceptance separately from phone confirmation.
 
 Before rolling back to a local-only release, switch to Test, pause cron and manual processing, wait for any current sends to finish, restore both delivery modes to local and rebuild the cached configuration. Keep the database and keys intact.
+
+## SMS-only activation and troubleshooting
+
+If SMTP is still blank, save just the SMS gateway and enable Live. Email stays in the local inbox. The confirmation lists the scope for each saved, enabled channel. Switch to Test before adding SMTP or replacing a key, then review the scope and enable Live again. If another tab changed provider settings, reload before confirming. Keep real recipient lists narrow while testing.
+
+A dashboard limit includes a retry delay in seconds. Each provider has a separate limit of five connection or balance checks per minute per administrator. Test sends have a separate ten-per-hour limit per channel. Previews, saves and Live activation use separate counters. Switching back to Test does not consume a delivery quota. A successful balance check verifies API access only.
+
+The application submits one form-encoded HTTPS POST per SMS to BulkSMSBD using api_key, senderid, number, type=text and message. The SMS OTP format is “Your Hosting.com OTP is {code}”. The balance request sends only api_key to getBalanceApi. Keep credentials out of URLs and logs. Replace any exposed key at the provider and save the replacement in the dashboard.
+
+| BulkSMSBD code | Action |
+| --- | --- |
+| 202 | Submission accepted. Confirm receipt on the phone. |
+| 1002 | Verify the approved sender ID and its status. |
+| 1007 | Check available credit. |
+| 1012 | Ask the provider about Bengali text requirements for this sender. |
+| 1031 | Complete account verification. |
+| 1032 | Confirm the website's outbound IP with the host and have BulkSMSBD approve it. |

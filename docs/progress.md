@@ -358,3 +358,9 @@ Verified on PHP 8.5.3 and disposable MariaDB 11.8.10. Both direct-mode GitHub bu
 The owner can enable real SMTP and BulkSMSBD sends on campaign.eyhost.top independently of the campaign's Test workspace. Both channels default to local. The [activation guide](enhance-delivery.md) covers provider checks, restricted and broad recipient lists, the Live switch and rollback. Existing local samples stay local. The worker checks mode, settings revisions and recipients before a single external attempt.
 
 Verified with 81 PHPUnit tests, MariaDB 11.8.10, Chromium dashboard and workflow checks, restore drills, two Enhance builds, TLS and STARTTLS loopback tests and simulated BulkSMSBD balance and submission responses. The hosted drill covered owner switching, stale revisions, blocked recipients and cancellation. Real credentials, network access and receipt still require verification on the deployed site.
+
+## SMS-only Live activation and independent dashboard limits
+
+Live activation now checks saved, enabled providers against the revisions the owner confirmed. Missing SMTP stays local when SMS is configured. Changing an enabled provider requires Test mode. Provider probes, manual sends, settings saves, local previews and Live activation have independent limits with retry times. Switching back to Test remains available after reaching these delivery limits.
+
+Verified the frontend build, PHP style, 81 PHPUnit tests and the hosted MariaDB drill. The drill checks SMS-only activation after throttled email probes, stale provider revisions, both channels, cancellation, the SMS POST fields, a simulated balance, error 1032 and submission code 202. No external credentials or paid sends were used. See [SMS-only activation and troubleshooting](enhance-delivery.md#sms-only-activation-and-troubleshooting).

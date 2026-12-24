@@ -68,10 +68,14 @@ final class DeliveryPolicy
         if ($state['mode'] !== 'live') {
             return $payload;
         }
+        $revision = DB::table('delivery_settings')->where('channel', $channel)->whereNotNull('encrypted_secret')->value('revision');
+        if ($revision === null) {
+            return $payload;
+        }
         return $payload + [
             'transport' => $channel === 'sms' ? 'BulkSMSBD' : 'SMTP',
             'deliveryRevision' => $state['revision'],
-            'providerRevision' => DB::table('delivery_settings')->where('channel', $channel)->value('revision'),
+            'providerRevision' => $revision,
         ];
     }
 }

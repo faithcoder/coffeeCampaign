@@ -78,6 +78,9 @@ final class Credentials
         $secret = $input['secret'] ?? '';
         $encrypted = $secret === '' ? null : $this->seal($secret);
         return DB::transaction(function () use ($actor, $channel, $revision, $encrypted, $configuration) {
+            if (DeliveryPolicy::enabled($channel) && DeliveryPolicy::state(true)['mode'] === 'live') {
+                Access::reject(409, 'live', 'Switch to Test before changing provider settings.');
+            }
             DB::table('delivery_settings')->insertOrIgnore(['channel' => $channel, 'configuration' => '{}']);
             $query = DB::table('delivery_settings')->where('channel', $channel);
             $row = $query->lockForUpdate()->first();
@@ -85,7 +88,7 @@ final class Credentials
                 Access::reject(409, 'stale_settings', 'Settings changed. Reload before saving.');
             }
             if (!$encrypted && !$row->encrypted_secret) {
-                Access::reject(422, 'secret_required', 'Enter a Test credential for initial setup.');
+                Access::reject(422, 'secret_required', 'Enter a credential for initial setup.');
             }
             $revision++;
             $query->update(['configuration' => json_encode($configuration, JSON_THROW_ON_ERROR),

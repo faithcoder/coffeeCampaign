@@ -7,7 +7,7 @@ const defaults:Config[]=[
 ];
 
 type Access={hosted?:boolean;superUser?:boolean;mode:"test"|"live";revision:number;broad?:Record<'email'|'sms',boolean>;manage:boolean;staff:boolean;email:boolean;sms:boolean;keyReady:boolean};
-function Channel({config,api,access}:{config:Config;api:Api;access:Access}){
+function Channel({config,api,access,onSaved}:{config:Config;api:Api;access:Access;onSaved:(next:Config)=>void}){
  const [saved,setSaved]=useState(config),[busy,setBusy]=useState(false),[message,setMessage]=useState('');
  const email=saved.channel==='email';
  const [dirty,setDirty]=useState(false);
@@ -36,7 +36,7 @@ function Channel({config,api,access}:{config:Config;api:Api;access:Access}){
  }
  return <article className="history">
   <h3>{email?'SMTP email':'SMS gateway'}</h3>
-  {access.mode==='test'?<p>Test inbox only</p>:access.broad?.[saved.channel]?<p role="alert"><strong>{email?'Real email delivery to all valid addresses except .test':'Real SMS delivery to all Bangladesh mobile numbers (013–019). Charges may apply.'}</strong></p>:<p>{access[saved.channel]?'Allowlisted recipients only':'Local inbox only'}</p>}
+  {!access[saved.channel]?<p>Local inbox only</p>:!saved.configured?<p>Local inbox only · Save credentials before enabling this channel.</p>:access.mode==='test'?<p>Test inbox · {email?'SMTP authentication':'Balance check'} available now. Switch to Live to send.</p>:access.broad?.[saved.channel]?<p role="alert"><strong>{email?'Real email delivery to all valid addresses except .test':'Real SMS delivery to all Bangladesh mobile numbers (013–019). Charges may apply.'}</strong></p>:<p>{access[saved.channel]?'Allowlisted recipients only':'Local inbox only'}</p>}
   <form inert={busy||!access.manage} onChange={()=>{setDirty(true);setMessage('')}} autoComplete="off" onSubmit={async e=>{
    e.preventDefault();
    const form=e.currentTarget,fields=new FormData(form);
@@ -44,7 +44,8 @@ function Channel({config,api,access}:{config:Config;api:Api;access:Access}){
     ...(email?{senderName:fields.get('senderName'),host:fields.get('host'),port:Number(fields.get('port')),tls:fields.get('tls'),username:fields.get('username')}:{provider:fields.get('provider'),endpoint:fields.get('endpoint')})};
    setBusy(true);setMessage('');
    try{
-    setSaved(await api('/admin/delivery-settings',data));
+    const next=await api('/admin/delivery-settings',data);
+    setSaved(next);onSaved(next);
     (form.elements.namedItem('secret') as HTMLInputElement).value='';
     setDirty(false);setMessage('Settings saved.');
    }catch(error){setMessage((error as Error).message)}finally{setBusy(false)}
@@ -83,11 +84,12 @@ export function DeliverySettings({api}:{api:Api}){
  const [saving,setSaving]=useState(false);
  async function switchMode(mode:Access['mode']){
   if(!access||saving||mode===access.mode)return;
-  const scope=(channel:'email'|'sms')=>!access[channel]?'local only':access.broad?.[channel]?'all eligible recipients':'approved recipients only';
+  const scope=(channel:'email'|'sms')=>!access[channel]||!items?.some(i=>i.channel===channel&&i.configured)?'local only':access.broad?.[channel]?'all eligible recipients':'approved recipients only';
   if(mode==='live'&&!window.confirm('Enable real delivery? Email — '+scope('email')+'. SMS — '+scope('sms')+'. New messages and reminders may incur charges.'))return;
   setSaving(true);setError('');
   try{
-   const state=await api('/admin/delivery-settings/mode',{mode,revision:access.revision});
+   const providers=Object.fromEntries((items??[]).filter(i=>access[i.channel]&&i.configured).map(i=>[i.channel,i.revision]));
+   const state=await api('/admin/delivery-settings/mode',{mode,revision:access.revision,...(mode==='live'?{providers}:{})});
    setAccess({...access,...state});
    window.dispatchEvent(new Event('delivery-change'));
   }catch(e){setError((e as Error).message)}finally{setSaving(false)}
@@ -96,15 +98,16 @@ export function DeliverySettings({api}:{api:Api}){
   .then(([items,access])=>{setItems(items);setAccess(access)}).catch(e=>setError(e.message))},[api]);
  return <>
   {access&&<div className="modeBar" data-mode={access.mode}>
-   <div><h3>Delivery mode</h3><p role="status">{access.mode==='live'?'Live · Enabled channels send new messages to approved recipients. SMS charges may apply.':'Test · Email and SMS stay in the local inbox. Switching to Live will not send them.'}</p></div>
+   <div><h3>Delivery mode</h3><p role="status">{access.mode==='live'?'Live · Configured channels send new messages to approved recipients. SMS charges may apply.':'Test · Messages stay local. Live applies only to new messages from configured channels.'}</p></div>
    <div role="group" aria-label="Delivery mode">{(['test','live'] as const).map(m=>
-    <button key={m} type="button" aria-pressed={access.mode===m} disabled={!access.staff||!access.manage||saving||(m==='live'&&!access.email&&!access.sms)} onClick={()=>switchMode(m)}>{m==='test'?'Test':'Live'}</button>)}</div>
+    <button key={m} type="button" aria-pressed={access.mode===m} disabled={!items||!access.staff||!access.manage||saving||(m==='live'&&!access.email&&!access.sms)} onClick={()=>switchMode(m)}>{m==='test'?'Test':'Live'}</button>)}</div>
   </div>}
+  {access?.mode==='live'&&<p>Switch to Test before adding or changing a provider.</p>}
   {error&&<p role="alert">{error}</p>}
   {access?.hosted&&!access.manage&&<p role="status">Sign in as Super Admin to manage external delivery.</p>}
   {access&&!access.hosted&&!access.staff&&<p role="status">{access.manage?'Local previews available.':'Settings are read-only.'} For provider access, sign out and sign in with an administrator password.</p>}
   {access&&!access.keyReady&&<p className="error" role="alert">Check TEST_ENCRYPTION_KEY in Enhance. Restore the original 64-character hexadecimal key.</p>}
-  {items&&access&&defaults.map(d=><Channel access={access} key={d.channel} config={items.find(i=>i.channel===d.channel)??d} api={api}/>)}
+  {items&&access&&defaults.map(d=><Channel onSaved={next=>setItems(prev=>[...(prev??[]).filter(i=>i.channel!==next.channel),next])} access={access} key={d.channel} config={items.find(i=>i.channel===d.channel)??d} api={api}/>)}
   <details><summary>Example messages</summary>
    <p>Voucher ready · Check Integrations for the email sender. The Test Inbox version includes the coupon code and sign-in link.</p>
    <p>SMS verification codes always use the required Hosting.com OTP format.</p><Templates api={api}/>
