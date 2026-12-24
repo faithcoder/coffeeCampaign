@@ -37,7 +37,7 @@ php artisan key:generate
 
 Generate keys once on first installation. For future releases reuse the protected Test environment with its original keys and storage. Edit `.env` privately. Set DB_DATABASE, DB_USERNAME, DB_PASSWORD and TEST_STORAGE_ROOT (absolute path to campaign-test-files). Use the local DB host or socket. Keep APP_ENV=enhance, APP_MODE=test, APP_DEBUG=false, APP_URL=https://campaign.eyhost.top, all seven campaign switches enabled and legacy scrypt disabled. The hosted profile uses native PHP Argon2id for new staff and PINs. It cannot share credentials with the Node application.
 
-Set TRUSTED_PROXY_CIDRS to the actual trusted ingress networks, including intermediary proxies when present. Confirm Enhance sanitizes and appends the chain, restrict direct origin access and check two independent clients receive separate limits. Never trust every address. The server walks X-Forwarded-For from the socket peer through trusted hops only. Use HTTPS redirects, preserve Host, Origin and cookies, bypass caches for application pages and /api/*, and disable script rewriting. Only hashed /assets/* may be cached.
+For direct mode set CLIENT_IP_MODE=direct and leave TRUSTED_PROXY_CIDRS empty. For proxy mode set CLIENT_IP_MODE=proxy and list the verified trusted ingress networks in TRUSTED_PROXY_CIDRS, including intermediary proxies when present. See [client IP verification](enhance-github.md#choose-how-php-identifies-visitors). Confirm Enhance sanitizes and appends the chain, restrict direct origin access and check two independent clients receive separate limits. Never trust every address. In proxy mode the server walks X-Forwarded-For from the socket peer through trusted hops only. Use HTTPS redirects, preserve Host, Origin and cookies, bypass caches for application pages and /api/*, and disable script rewriting. Only hashed /assets/* may be cached.
 
 ## Initialize and verify
 
@@ -58,7 +58,7 @@ php artisan campaign:setup-owner
 php artisan campaign:deliver
 ```
 
-Expect 104 routes, a matched ledger and no alerts. Owner setup runs once in a private SSH terminal and prints a password once. Save it in a password manager. Avoid recording the session. Refresh cached configuration after any environment change. Do not copy cached files between releases.
+Expect 105 routes, a matched ledger and no alerts. Owner setup runs once in a private SSH terminal and prints a password once. Save it in a password manager. Avoid recording the session. Refresh cached configuration after any environment change. Do not copy cached files between releases.
 
 ## Switch and test
 

@@ -49,9 +49,22 @@ chmod 600 .env
 nano .env
 ```
 
-The generator refuses to overwrite an existing .env. Back up the keys privately. On later deployments reuse the file. Enter DB_DATABASE, DB_USERNAME, DB_PASSWORD and the local DB_HOST or DB_SOCKET. Use the exact absolute TEST_STORAGE_ROOT generated above. Set TRUSTED_PROXY_CIDRS to the verified comma-separated CIDRs of the proxies that append the client chain, including any intermediate hops. Confirm these with your host. A blank value or blanket trust fails verification. Preserve Host and Origin, enforce HTTPS, block direct origin bypass and check separate rate limits from two client networks. Bypass caches for HTML and /api/*.
+The generator refuses to overwrite an existing .env. Back up the keys privately. On later deployments reuse the file. Enter DB_DATABASE, DB_USERNAME, DB_PASSWORD and the local DB_HOST or DB_SOCKET. Use the exact absolute TEST_STORAGE_ROOT generated above. Choose one client IP mode below. Preserve Host and Origin, enforce HTTPS, block direct origin bypass and check separate rate limits from two client networks. Bypass caches for HTML and /api/*.
 
 Keep all other template settings, including disabled invoice intake, local delivery, Test mode, MFA and disabled demo access. Avoid conflicting panel environment overrides. Keep the shared directory and every release outside all public roots. Protect the deployment branch since its code runs as the website user.
+
+### Choose how PHP identifies visitors
+
+For a restricted first test, or when PHP already receives the visitor IP in REMOTE_ADDR, use these two lines in the shared .env. Edit existing lines in place. Older templates need the first line added.
+
+```dotenv
+CLIENT_IP_MODE=direct
+TRUSTED_PROXY_CIDRS=
+```
+
+Direct mode uses only PHP REMOTE_ADDR. It ignores all forwarding headers in Laravel. A gateway from ip route or a site address from DNS cannot establish the HTTP proxy chain. If PHP sees a shared proxy IP, visitors behind it will share rate limits. Verify the result after sign-in before allowing other testers.
+
+For a forwarding proxy, use `CLIENT_IP_MODE=proxy` and provide the verified comma-separated trusted networks in `TRUSTED_PROXY_CIDRS`. This is the default for older environments without a mode. The application walks X-Forwarded-For right to left only through trusted peers and stops at the first untrusted address. Confirm the ingress sanitizes or appends the chain. For Cloudflare, [authenticate the origin connection](https://developers.cloudflare.com/fundamentals/reference/http-headers/) and include [Cloudflare networks](https://www.cloudflare.com/ips/) only when they participate in that trusted chain. No individual Cloudflare header is trusted unconditionally. Enhance rejects blank proxy ranges, /0 ranges, unknown modes and a trust list in direct mode.
 
 ## 3. Switch in a maintenance window
 
@@ -69,6 +82,8 @@ Under Websites → campaign.eyhost.top → GitHub click the pencil beside the br
 | Auto deploy | Off |
 | First build only | `bash scripts/deploy-enhance.sh --init-test coffee_test` |
 | Every later build | `bash scripts/deploy-enhance.sh` |
+
+If SSH shows Node 22.24.0 under NVM but the default is a different major version, put `export PATH="$HOME/.nvm/versions/node/v22.24.0/bin:$PATH"` on a separate line before the build command. Use the path confirmed with `nvm which 22`.
 
 The configuration dialog may only have Repository, Branch or tag and Build script. If the publish field is absent, open **Domains** and locate the document root for campaign.eyhost.top. After a successful build, set it to the website-relative `/deploys/current/laravel/public` or its absolute equivalent if required. Verify with `realpath "$HOME/deploys/current/laravel/public"` in SSH. Keep the path through `current` in the panel so subsequent builds take effect. Never point a public root to the full clone. Keep the site restricted until the PHP root and Node proxy are correct.
 
@@ -89,6 +104,8 @@ php artisan campaign:deliver
 ```
 
 Run setup-owner once in an unrecorded terminal. Save the displayed password securely. Check [/api/health](https://campaign.eyhost.top/api/health) for enhance-test and Live disabled, then [/api/ready](https://campaign.eyhost.top/api/ready) for ready. Sign in at [/superass](https://campaign.eyhost.top/superass) with the owner email in laravel/app/Services/Auth/Access.php. Check deep links and CSS. All missing paths including /assets/* must reach laravel/public/index.php. Purge cached HTML. Keep access restricted to testers.
+
+In the same signed-in owner browser, open [/api/admin/client-ip](https://campaign.eyhost.top/api/admin/client-ip). The uncached response reports the selected mode and the IP used for logs and rate limits. Compare with your expected public address on Wi-Fi, then repeat over mobile data with Wi-Fi and VPN disabled. If the address is a gateway, an edge address or otherwise wrong, keep access restricted and correct the upstream configuration or use verified proxy mode. After editing the shared .env run a normal deployment without --init-test to rebuild the configuration cache and repeat both checks.
 
 In Enhance Cron Jobs schedule one task every minute. Use the exact PHP and flock paths from step 1. For example, if both tools are in /usr/bin and the job runs as the website user with the same HOME, enter
 
