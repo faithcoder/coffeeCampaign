@@ -11,7 +11,7 @@ use Throwable;
 final class DeliverCampaign extends Command
 {
     protected $signature = 'campaign:deliver';
-    protected $description = 'Queue reminders and process up to 50 local Test deliveries';
+    protected $description = 'Queue reminders and process up to 50 due campaign deliveries';
 
     public function handle(TestWorker $worker): int
     {

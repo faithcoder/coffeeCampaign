@@ -48,7 +48,7 @@ final class CampaignTest
             $this->schema->verify();
             DB::statement("SET SESSION time_zone = '+00:00'");
             DB::statement('SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED');
-            if ((DB::table('delivery_mode')->where('id', 1)->value('mode') ?? 'test') !== 'test') {
+            if (!app()->environment('enhance') && (DB::table('delivery_mode')->where('id', 1)->value('mode') ?? 'test') !== 'test') {
                 throw new \RuntimeException();
             }
         } catch (Throwable) {

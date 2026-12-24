@@ -41,8 +41,7 @@ final class CampaignSchema
         }
 
         $applied = DB::table('schema_migrations')->pluck('checksum', 'name');
-        if (app()->environment('enhance') && ($applied->count() !== count($files)
-            || DB::table('delivery_mode')->where('mode', 'live')->exists())) {
+        if (app()->environment('enhance') && $applied->count() !== count($files)) {
             throw new RuntimeException('Unexpected schema or Live workspace.');
         }
         foreach ($files as $index => $file) {

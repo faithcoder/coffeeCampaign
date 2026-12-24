@@ -136,6 +136,48 @@ export async function authDrill(options, root, driver) {
         ...hosted, APP_CONFIG_CACHE: path.join(root, 'uncached-direct.php'),
         CLIENT_IP_MODE: 'direct', TRUSTED_PROXY_CIDRS: '',
       }, async (directPort) => checkIp('http://127.0.0.1:' + directPort, 'direct', '127.0.0.1'), cwd);
+      const liveEnv = {
+        ...hosted, APP_CONFIG_CACHE: path.join(root, 'no-live-cache.php'),
+        SMS_DELIVERY_MODE: 'allowlist', TEST_SMS_ALLOWLIST: '+8801712345678',
+        EMAIL_DELIVERY_MODE: 'allowlist', TEST_EMAIL_ALLOWLIST: 'fixture@example.org',
+        TEST_SMTP_HOST: 'mail.example.test',
+      };
+      const csrf = (await login.json()).csrf;
+      await withServer(liveEnv, async (livePort) => {
+        const prefix = 'http://127.0.0.1:' + livePort + '/api/admin/';
+        const request = async (url, status, data) => {
+          const reply = await fetch(prefix + url, {
+            method: data ? 'POST' : 'GET', body: data && JSON.stringify(data),
+            headers: { Cookie: cookie.split(';')[0], 'X-CSRF-Token': csrf, Origin: liveEnv.APP_URL, 'Content-Type': 'application/json' },
+          });
+          assert.equal(reply.status, status, url);
+          return reply.json();
+        };
+        const settings = 'delivery-settings';
+        const sms = { channel:'sms', to:'01712345678' };
+        await request(settings, 200, { channel:'sms', revision:0, provider:'BulkSMSBD', sender:'Coffee', secret:'fixture' });
+        await request(settings, 200, { channel:'email', revision:0, sender:'coffee@example.org', username:'fixture',
+          host:'mail.example.test', port:587, tls:'STARTTLS', secret:'fixture' });
+        await request(settings+'/provider', 409, sms);
+        await request(settings+'/sample', 200, { channel:'sms', revision:1, sampleId:'6f551f05-362b-499a-b0a3-76705d40e222' });
+        await request(settings+'/mode', 200, { mode:'live', revision:0 });
+        assert.equal((await request(settings+'/access', 200)).mode, 'live');
+        await request(settings+'/mode', 409, { mode:'test', revision:0 });
+        await request(settings+'/provider', 422, { channel:'sms', to:'01712345679' });
+        await request(settings+'/provider', 202, sms);
+        execFileSync('php', [path.resolve('laravel/tests/HostedSmsFixture.php')], {
+          cwd, env: liveEnv, timeout: 15000, stdio: 'inherit',
+        });
+        const sent = (await request('deliveries', 200)).jobs.find(job=>job.transport==='BulkSMSBD');
+        assert.equal(sent.state, 'delivered');
+        await request(settings+'/provider', 202, { channel:'email', to:'fixture@example.org' });
+        await request(settings+'/mode', 200, { mode:'test', revision:1 });
+        // Only the disabled, local-only configuration processes the cancelled email.
+        artisan('campaign:deliver');
+        const cancelled = (await request('deliveries', 200)).jobs.find(job=>job.transport==='SMTP');
+        assert.equal(cancelled.state, 'failed');
+        console.log('Owner delivery switch, stale revision, allowlist, simulated BulkSMSBD and cancellation passed.');
+      }, cwd);
       const index = await (await fetch(base + '/')).text();
       const assets = Array.from(index.matchAll(/"(\/assets\/[^"]+)"/g), (m) => m[1]);
       assert.ok(assets.length >= 2);

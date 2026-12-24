@@ -6,13 +6,14 @@ const defaults:Config[]=[
  {channel:'sms',revision:0,configured:false,sender:'Hosting.com',provider:'BulkSMSBD',endpoint:'https://bulksmsbd.net/api/smsapi'}
 ];
 
-type Access={mode:"test"|"live";revision:number;broad?:Record<'email'|'sms',boolean>;manage:boolean;staff:boolean;email:boolean;sms:boolean;keyReady:boolean};
+type Access={hosted?:boolean;superUser?:boolean;mode:"test"|"live";revision:number;broad?:Record<'email'|'sms',boolean>;manage:boolean;staff:boolean;email:boolean;sms:boolean;keyReady:boolean};
 function Channel({config,api,access}:{config:Config;api:Api;access:Access}){
  const [saved,setSaved]=useState(config),[busy,setBusy]=useState(false),[message,setMessage]=useState('');
  const email=saved.channel==='email';
  const [dirty,setDirty]=useState(false);
  const [recipient,setRecipient]=useState('');
  async function remote(send:boolean){
+  if(send&&!window.confirm('Send a real '+(email?'email':'SMS')+' to '+recipient.trim()+'?'+(email?'':' SMS charges may apply.')))return;
   setBusy(true);setMessage('');
   try{
    const r=await api('/admin/delivery-settings/provider',{channel:saved.channel,...(send?{to:recipient}:{})});
@@ -63,11 +64,11 @@ function Channel({config,api,access}:{config:Config;api:Api;access:Access}){
    <label>{email?'SMTP password':'SMS API key'}<input name="secret" type="password" autoComplete="new-password" required={!saved.configured} placeholder={saved.configured?'Saved · leave blank to keep':'Enter credential'}/></label>
    <button disabled={busy||!access.manage}>Save {email?'email':'SMS'} settings</button>
    {saved.configured&&<button type="button" className="quiet" disabled={busy||dirty} onClick={check}>Check saved {email?'email':'SMS'} locally</button>}
-   {saved.configured&&<button type="button" className="quiet" disabled={busy||dirty} onClick={sample}>Queue sample {email?'email':'SMS'}</button>}
+   {saved.configured&&<button type="button" className="quiet" disabled={busy||dirty} onClick={sample}>Queue local sample {email?'email':'SMS'}</button>}
   </form>
   {dirty&&<small>Save changes before testing.</small>}
-  {saved.configured&&access.staff&&!access[saved.channel]&&<p>For external checks, set {saved.channel.toUpperCase()}_DELIVERY_MODE=allowlist in Enhance and restart the worker.</p>}
-  {saved.configured&&access.staff&&access[saved.channel]&&<>
+  {access.hosted&&access.superUser&&!access[saved.channel]&&<p>External {email?'email':'SMS'} is off. In the shared .env set {saved.channel.toUpperCase()}_DELIVERY_MODE=allowlist and TEST_{saved.channel.toUpperCase()}_ALLOWLIST{email?' and TEST_SMTP_HOST':''}. Rebuild the Laravel configuration cache.</p>}
+  {saved.configured&&access.staff&&access.manage&&access[saved.channel]&&<>
    <button disabled={busy||dirty} className="quiet" onClick={()=>remote(false)}>{email?'Test SMTP connection':'Check SMS balance'}</button>
    {access.mode==='live'&&<><label>Test {email?'email':'mobile number'}<input value={recipient} type={email?'email':'tel'} onChange={e=>setRecipient(e.target.value)}/></label>
    <button disabled={busy||dirty||!recipient.trim()} onClick={()=>remote(true)}>Send test {email?'email':'SMS'}</button></>}
@@ -82,7 +83,8 @@ export function DeliverySettings({api}:{api:Api}){
  const [saving,setSaving]=useState(false);
  async function switchMode(mode:Access['mode']){
   if(!access||saving||mode===access.mode)return;
-  if(mode==='live'&&!window.confirm('Enable real delivery for all valid email addresses and Bangladesh mobile numbers? SMS charges may apply.'))return;
+  const scope=(channel:'email'|'sms')=>!access[channel]?'local only':access.broad?.[channel]?'all eligible recipients':'approved recipients only';
+  if(mode==='live'&&!window.confirm('Enable real delivery? Email — '+scope('email')+'. SMS — '+scope('sms')+'. New messages and reminders may incur charges.'))return;
   setSaving(true);setError('');
   try{
    const state=await api('/admin/delivery-settings/mode',{mode,revision:access.revision});
@@ -94,12 +96,13 @@ export function DeliverySettings({api}:{api:Api}){
   .then(([items,access])=>{setItems(items);setAccess(access)}).catch(e=>setError(e.message))},[api]);
  return <>
   {access&&<div className="modeBar" data-mode={access.mode}>
-   <div><h3>Delivery mode</h3><p role="status">{access.mode==='live'?'Live · New messages go to real recipients. SMS charges may apply.':'Test · Email and SMS stay in the local inbox. Switching to Live will not send them.'}</p></div>
+   <div><h3>Delivery mode</h3><p role="status">{access.mode==='live'?'Live · Enabled channels send new messages to approved recipients. SMS charges may apply.':'Test · Email and SMS stay in the local inbox. Switching to Live will not send them.'}</p></div>
    <div role="group" aria-label="Delivery mode">{(['test','live'] as const).map(m=>
-    <button key={m} type="button" aria-pressed={access.mode===m} disabled={!access.staff||saving} onClick={()=>switchMode(m)}>{m==='test'?'Test':'Live'}</button>)}</div>
+    <button key={m} type="button" aria-pressed={access.mode===m} disabled={!access.staff||!access.manage||saving||(m==='live'&&!access.email&&!access.sms)} onClick={()=>switchMode(m)}>{m==='test'?'Test':'Live'}</button>)}</div>
   </div>}
   {error&&<p role="alert">{error}</p>}
-  {access&&!access.staff&&<p role="status">{access.manage?'Local previews available.':'Settings are read-only.'} For provider access, sign out and sign in with an administrator password.</p>}
+  {access?.hosted&&!access.manage&&<p role="status">Sign in as Super Admin to manage external delivery.</p>}
+  {access&&!access.hosted&&!access.staff&&<p role="status">{access.manage?'Local previews available.':'Settings are read-only.'} For provider access, sign out and sign in with an administrator password.</p>}
   {access&&!access.keyReady&&<p className="error" role="alert">Check TEST_ENCRYPTION_KEY in Enhance. Restore the original 64-character hexadecimal key.</p>}
   {items&&access&&defaults.map(d=><Channel access={access} key={d.channel} config={items.find(i=>i.channel===d.channel)??d} api={api}/>)}
   <details><summary>Example messages</summary>

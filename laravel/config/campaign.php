@@ -3,7 +3,9 @@
 declare(strict_types=1);
 
 return [
-    'local_delivery' => env('EMAIL_DELIVERY_MODE') === 'local' && env('SMS_DELIVERY_MODE') === 'local',
+    'valid_delivery' => in_array(env('EMAIL_DELIVERY_MODE'), ['local','allowlist'], true)
+        && in_array(env('SMS_DELIVERY_MODE'), ['local','allowlist'], true),
+    'recipients' => ['email' => env('TEST_EMAIL_ALLOWLIST', ''), 'sms' => env('TEST_SMS_ALLOWLIST', '')],
     'admin' => env('CAMPAIGN_ADMIN_ENABLED', false),
     'delivery' => env('CAMPAIGN_DELIVERY_ENABLED', false),
     'worker' => env('CAMPAIGN_WORKER_ENABLED', false),

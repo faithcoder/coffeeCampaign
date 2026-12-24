@@ -26,7 +26,7 @@ final class EnhanceTest
             || !preg_match('/^[a-zA-Z0-9_]+_test$/D', (string)($db['database'] ?? ''))
             || config('campaign.demo') !== false || config('campaign.require_mfa') !== true
             || config('campaign.legacy') !== false || !defined('PASSWORD_ARGON2ID')
-            || !config('campaign.local_delivery') || !$this->addresses->validConfiguration()
+            || !config('campaign.valid_delivery') || !$this->addresses->validConfiguration()
             || !config('app.key') || strlen((string)config('campaign.signing')) < 32
             || !preg_match('/^[a-f0-9]{64}$/D', (string)config('campaign.encryption'))
             || config('campaign.signing') === config('campaign.encryption')

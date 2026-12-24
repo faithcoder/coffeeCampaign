@@ -8,6 +8,7 @@ type Job={confirmed?:boolean,recipient?:string,subject:string,transport:string,i
 type Attempt={attempt_no:number,started_at:string,outcome:string,http_status:number|null,retry_at:string|null};
 const date=(value:string)=>new Date(value).toLocaleString();
 
+function external(job:Job){return job.transport==='BulkSMSBD'||job.transport==='SMTP'}
 function label(job:Job){
  if(job.confirmed)return 'receipt_confirmed';
  if(job.state!=='delivered')return job.state;
@@ -38,7 +39,7 @@ function Delivery({job,api,refresh}:{job:Job,api:Api,refresh:()=>void}){
     try{await api('/admin/deliveries/'+job.id+'/confirm-receipt',{});refresh()}
     catch(e){setError((e as Error).message)}finally{setBusy(false)}
    }}>Confirm test SMS received</button>}
-  <p>{date(job.created_at)} · {job.attempts} of 8 attempts</p>
+  <p>{date(job.created_at)} · {job.attempts} of {external(job)?1:8} attempts</p>
   {job.state==='pending'&&<p>Next run {date(job.next_run)}</p>}
   {job.state==='leased'&&<p>Lease ends {date(job.lease_until)}</p>}
   {job.last_error&&<p className="error">{job.last_error}</p>}
@@ -47,7 +48,7 @@ function Delivery({job,api,refresh}:{job:Job,api:Api,refresh:()=>void}){
   {history&&(history.length?<ol>{history.map((a,i)=><li key={i}>{date(a.started_at)} · Attempt {a.attempt_no} · {a.outcome}
    {a.http_status&&' HTTP '+a.http_status}{a.retry_at&&' · Retry '+date(a.retry_at)}</li>)}</ol>:<p>No recorded attempts.</p>)}
   {job.last_error?.startsWith('BulkSMSBD 1032')&&<p>Ask BulkSMSBD to approve this server’s public outbound IP. Retry only after approval.</p>}
-  {(job.state==='failed'||(job.state==='pending'&&job.kind==='sms'&&job.last_error?.startsWith('BulkSMSBD 1032')&&job.subject.includes('manual voucher')))&&!/login otp|verify phone|verify shop phone|partner invitation/i.test(job.subject)&&<>
+  {!external(job)&&(job.state==='failed'||(job.state==='pending'&&job.kind==='sms'&&job.last_error?.startsWith('BulkSMSBD 1032')&&job.subject.includes('manual voucher')))&&!/login otp|verify phone|verify shop phone|partner invitation/i.test(job.subject)&&<>
    <label>Resend reason<input maxLength={255} value={reason} onChange={e=>setReason(e.target.value)}/></label>
    <button disabled={busy||reason.trim().length<3} onClick={()=>request(true)}>Retry delivery</button>
   </>}
@@ -89,7 +90,7 @@ export function Deliveries({api}:{api:Api}){
   <button className="quiet" onClick={()=>refresh()}>Refresh deliveries</button>
   <p role="status">{message||(!data?'Loading…':!data.jobs.length?'No matching deliveries.':'')}</p>
   <AdminTable title="Deliveries" rows={data?.jobs??[]} loading={!data} columns={['Channel','Recipient','Subject','Created','Attempts','Status'].map(label=>({label}))}
-   cells={job=>[job.kind==='upmind'?'Upmind':job.kind.toUpperCase()+' · '+job.transport,job.recipient??'—',job.subject,date(job.created_at),job.attempts+' of 8',<Status value={label(job)}/>]} select={setOpen}/>
+   cells={job=>[job.kind==='upmind'?'Upmind':job.kind.toUpperCase()+' · '+job.transport,job.recipient??'—',job.subject,date(job.created_at),job.attempts+' of '+(external(job)?1:8),<Status value={label(job)}/>]} select={setOpen}/>
   {open&&<Modal title="Delivery details" close={()=>setOpen(null)}><Delivery job={open} api={api} refresh={()=>{setOpen(null);refresh('Delivery updated.')}}/></Modal>}
   <button disabled={page===1} onClick={()=>setPage(page-1)}>Previous</button>
   <span> Page {page} </span>

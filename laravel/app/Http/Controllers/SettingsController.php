@@ -8,6 +8,8 @@ use App\Models\CampaignUser;
 use App\Services\Auth\Access;
 use App\Services\Counter\TestOutbox;
 use App\Services\Delivery\Credentials;
+use App\Services\Delivery\DeliveryPolicy;
+use Illuminate\Support\Str;
 use App\Services\Delivery\ProviderCheck;
 use App\Services\Delivery\Templates;
 use Illuminate\Http\JsonResponse;
@@ -22,6 +24,9 @@ final class SettingsController
 
     private function manage(CampaignUser $actor): bool
     {
+        if (DeliveryPolicy::hosted()) {
+            return $actor->superUser;
+        }
         return $actor->staffAccess || (!$this->provider->enabled('email') && !$this->provider->enabled('sms')
             && !DB::table('users')->where(['email' => Access::OWNER, 'role' => 'admin'])->exists());
     }
@@ -29,6 +34,9 @@ final class SettingsController
     private function authorize(Request $request, bool $staff = false): string
     {
         $actor = $request->user();
+        if (DeliveryPolicy::hosted() && !$actor->superUser) {
+            Access::reject(403, 'owner_only', 'Sign in as Super Admin to manage delivery.');
+        }
         if ($staff ? !$actor->staffAccess : !$this->manage($actor)) {
             Access::reject(403, 'staff_only', 'Sign in with an administrator password.');
         }
@@ -50,9 +58,9 @@ final class SettingsController
     public function access(Request $request): JsonResponse
     {
         $actor = $request->user();
-        return response()->json([
-            'mode' => 'test', 'revision' => DB::table('delivery_mode')->where('id', 1)->value('revision') ?? 0,
-            'broad' => ['email' => false, 'sms' => false], 'superUser' => $actor->superUser,
+        return response()->json(DeliveryPolicy::state() + [
+            'hosted' => DeliveryPolicy::hosted(),
+            'broad' => ['email' => DeliveryPolicy::broad('email'), 'sms' => DeliveryPolicy::broad('sms')], 'superUser' => $actor->superUser,
             'staff' => $actor->staffAccess, 'manage' => $this->manage($actor), 'keyReady' => true,
             'email' => $this->provider->enabled('email'), 'sms' => $this->provider->enabled('sms'),
         ]);
@@ -73,26 +81,63 @@ final class SettingsController
     {
         $actor = $this->authorize($request, true);
         $data = $this->fields($request, ['mode' => 'required|in:test,live', 'revision' => 'required|integer:strict|min:0']);
-        if ($data['mode'] !== 'test') {
-            Access::reject(422, 'restricted', 'Live delivery is disabled on this Test site.');
+        if ($data['mode'] === 'live' && !DeliveryPolicy::hosted()) {
+            Access::reject(422, 'restricted', 'Live delivery requires the Enhance site.');
         }
         return response()->json(DB::transaction(function () use ($actor, $data) {
             DB::table('delivery_mode')->insertOrIgnore(['id' => 1]);
-            if (!DB::table('delivery_mode')->where('id', 1)->where($data)->increment('revision')) {
+            $mode = DB::table('delivery_mode')->where('id', 1);
+            if ($mode->lockForUpdate()->value('revision') !== $data['revision']) {
                 Access::reject(409, 'stale', 'Delivery mode changed. Refresh this page.');
             }
+            if ($data['mode'] === 'live') {
+                $channels = array_filter(['email','sms'], DeliveryPolicy::enabled(...));
+                if (!$channels) {
+                    Access::reject(422, 'restricted', 'Enable at least one provider in the shared environment and redeploy.');
+                }
+                foreach ($channels as $channel) {
+                    $list = explode(',', (string)config('campaign.recipients.'.$channel));
+                    if (!DeliveryPolicy::broad($channel)) {
+                        foreach ($list as $entry) {
+                            if (!DeliveryPolicy::destination($channel, $entry)) {
+                                Access::reject(422, 'recipient', "Set a valid $channel recipient list in Enhance.");
+                            }
+                        }
+                    }
+                    $this->provider->settings($channel);
+                }
+            }
+            $mode->increment('revision', 1, ['mode' => $data['mode']]);
             $data['revision']++;
             Access::audit($actor, 'delivery.mode', '1', $data);
             return $data;
         }));
     }
 
-    public function provider(Request $request): JsonResponse
+    public function provider(Request $request, TestOutbox $outbox): JsonResponse
     {
         $actor = $this->authorize($request, true);
-        $channel = $this->fields($request, ['channel' => 'required|in:email,sms'])['channel'];
-        Access::audit($actor, 'provider.check', $channel);
-        return response()->json(['message' => $this->provider->verify($channel)]);
+        $data = $this->fields($request, ['channel' => 'required|in:email,sms', 'to' => 'sometimes|required|string|max:254']);
+        $channel = $data['channel'];
+        if (!isset($data['to'])) {
+            Access::audit($actor, 'provider.check', $channel);
+            return response()->json(['message' => $this->provider->verify($channel)]);
+        }
+        if (!DeliveryPolicy::allowed($channel, $data['to'])) {
+            Access::reject(422, 'recipient', 'Use an approved recipient for this channel.');
+        }
+        return DB::transaction(function () use ($actor, $data, $channel, $outbox) {
+            if (DeliveryPolicy::state(true)['mode'] !== 'live') {
+                Access::reject(409, 'disabled', 'Switch delivery to Live before sending.');
+            }
+            $this->provider->settings($channel);
+            $key = 'provider-test:'.Str::uuid();
+            $outbox->enqueue($key, $channel, [
+                'to' => $data['to'], 'template' => 'delivery_test', 'message' => 'Hosting.com campaign delivery test.',
+            ]);
+            Access::audit($actor, 'provider.sample', $key);
+            return response()->json(['message' => 'Queued for real delivery. Check Deliveries for provider acceptance.'], 202);
+        });
     }
 
     public function check(Request $request, TestOutbox $outbox, string $action): JsonResponse
@@ -138,6 +183,9 @@ final class SettingsController
         $actor = $request->user();
         if (!$actor->recent) {
             Access::reject(403, 'reauthenticate', 'Sign in again before changing templates.');
+        }
+        if (DeliveryPolicy::hosted() && !$actor->superUser) {
+            Access::reject(403, 'owner_only', 'Only the Super Admin can edit delivery templates.');
         }
         Access::limit('templates:'.$actor->id, 30, 3600);
         $data = $this->fields($request, ['body' => 'required|string|max:1000', 'revision' => 'required|integer:strict|min:0']);

@@ -25,7 +25,9 @@ final class TestOutbox
 
     public function enqueue(string $key, string $kind, array $payload): void
     {
-        // Never set an external transport. These rows are consumed by the local Test worker.
+        if (in_array($kind, ['email', 'sms'], true) && !str_starts_with($key, 'preview:')) {
+            $payload = \App\Services\Delivery\DeliveryPolicy::stamp($kind, $payload);
+        }
         DB::table('delivery_outbox')->insert([
             'id' => (string)Str::uuid(), 'delivery_key' => $key, 'kind' => $kind,
             'payload' => json_encode($payload, JSON_THROW_ON_ERROR),

@@ -15,7 +15,7 @@ const file = path.join(root, 'smtp.crt');
 await writeFile(file, pair.cert, { mode: 0o600 });
 for (const secure of [true, false]) {
   const password = randomUUID();
-  let accepted = 0;
+  let accepted = 0, messages = 0;
   const server = new SMTPServer({
     ...pair,
     secure,
@@ -27,24 +27,32 @@ for (const secure of [true, false]) {
       accepted++;
       done(null, { user: 'fixture' });
     },
-    onMailFrom(_address, _session, done) {
-      assert.fail('A check must not send mail');
+    onData(stream, session, done) {
+      assert(session.secure);
+      let body = '';
+      stream.on('data', part => { body += part.toString(); });
+      stream.on('end', () => {
+        assert.match(body, /Loopback only/);
+        messages++;
+        done();
+      });
     },
   });
   try {
     server.listen(0, host);
     await once(server.server, 'listening');
     const port = (server.server.address() as AddressInfo).port;
-    for (const secret of ['wrong', password]) {
+    for (const [secret, send] of [['wrong',false], [password,false], [password,true]] as const) {
       const php = spawn('php', ['laravel/tests/SmtpFixture.php'], {
         stdio: ['pipe', 'ignore', 'inherit'],
         timeout: 15000,
       });
-      php.stdin.end(JSON.stringify([port, secure, file, secret]));
+      php.stdin.end(JSON.stringify([port, secure, file, secret, send]));
       const [status] = await once(php, 'exit');
       assert.equal(status, secret === password ? 0 : 1);
+      assert.equal(messages, send ? 1 : 0);
     }
-    assert.equal(accepted, 1);
+    assert.equal(accepted, 2);
   } finally {
     await new Promise<void>((resolve) => server.close(resolve));
   }

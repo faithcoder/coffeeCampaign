@@ -8,7 +8,7 @@ use Symfony\Component\Mailer\Transport\Smtp\EsmtpTransport;
 
 final class SmtpProbe extends EsmtpTransport
 {
-    public function verifyMailbox(string $username, #[\SensitiveParameter] string $password): bool
+    public function verifyMailbox(string $username, #[\SensitiveParameter] string $password, ?\Symfony\Component\Mime\Email $message = null): bool
     {
         if (!$username || $password === '') {
             return false;
@@ -17,7 +17,10 @@ final class SmtpProbe extends EsmtpTransport
         $this->setRequireTls(true)->setUsername($username)->setPassword($password);
         try {
             $this->start();
-            return isset($this->getCapabilities()['AUTH']);
+            if (!isset($this->getCapabilities()['AUTH'])) {
+                return false;
+            }
+            return $message === null || $this->send($message) !== null;
         } finally {
             $this->stop();
         }

@@ -115,10 +115,6 @@ final class VoucherIssuer
 
     private function queue(string $key, string $kind, array $payload): void
     {
-        DB::table('delivery_outbox')->insert([
-            'id' => (string)Str::uuid(), 'delivery_key' => $key, 'kind' => $kind,
-            'payload' => json_encode($payload, JSON_THROW_ON_ERROR),
-            'next_run' => DB::raw('UTC_TIMESTAMP(3)'), 'queued_at' => DB::raw('UTC_TIMESTAMP(3)'),
-        ]);
+        app(\App\Services\Counter\TestOutbox::class)->enqueue($key, $kind, $payload);
     }
 }
