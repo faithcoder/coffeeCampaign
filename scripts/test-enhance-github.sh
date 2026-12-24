@@ -17,7 +17,7 @@ $s=file_get_contents("laravel/enhance.env.example");
 foreach (["APP_KEY"=>"base64:".base64_encode(random_bytes(32)), "TEST_SIGNING_SECRET"=>bin2hex(random_bytes(32)),
     "TEST_ENCRYPTION_KEY"=>bin2hex(random_bytes(32)), "DB_HOST"=>"localhost", "DB_DATABASE"=>"github_test",
     "DB_USERNAME"=>"root", "DB_SOCKET"=>$argv[1], "TEST_STORAGE_ROOT"=>$argv[2],
-    "TRUSTED_PROXY_CIDRS"=>"127.0.0.1/32"] as $key=>$value) {
+    "CLIENT_IP_MODE"=>"direct", "TRUSTED_PROXY_CIDRS"=>""] as $key=>$value) {
     $s=preg_replace("/^".$key."=.*$/m", $key."=".$value, $s);
 }
 fwrite(fopen($argv[3],"x"),$s);

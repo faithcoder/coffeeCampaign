@@ -99,7 +99,7 @@ export async function authDrill(options, root, driver) {
       delete hosted.LARAVEL_STORAGE_PATH;
       delete hosted.APP_CONFIG_CACHE;
       artisan('optimize');
-      assert.match(artisan('route:list'), /104.*routes/);
+      assert.match(artisan('route:list'), /105.*routes/);
     }
     assert.match(artisan('campaign:init-test', 'enhance_test'), /initialized/);
     assert.throws(() => artisan('campaign:init-test', 'enhance_test'));
@@ -121,6 +121,21 @@ export async function authDrill(options, root, driver) {
           || !/; httponly/i.test(cookie)) throw new Error('Missing hosted session protections');
       const dashboard = await fetch(base + '/api/admin/dashboard', { headers: { Cookie: cookie.split(';')[0] } });
       assert.equal(dashboard.status, 200);
+      const endpoint = base + '/api/admin/client-ip';
+      assert.equal((await fetch(endpoint)).status, 401);
+      const checkIp = async (origin, mode, expected) => {
+        const response = await fetch(origin + '/api/admin/client-ip', {
+          headers: { Cookie: cookie.split(';')[0], 'X-Forwarded-For': '192.0.2.5', 'CF-Connecting-IP': '192.0.2.6' },
+        });
+        assert.equal(response.status, 200);
+        assert.match(response.headers.get('cache-control'), /no-store/);
+        assert.deepEqual(await response.json(), { mode, clientIp: expected });
+      };
+      await checkIp(base, 'proxy', '192.0.2.5');
+      await withServer({
+        ...hosted, APP_CONFIG_CACHE: path.join(root, 'uncached-direct.php'),
+        CLIENT_IP_MODE: 'direct', TRUSTED_PROXY_CIDRS: '',
+      }, async (directPort) => checkIp('http://127.0.0.1:' + directPort, 'direct', '127.0.0.1'), cwd);
       const index = await (await fetch(base + '/')).text();
       const assets = Array.from(index.matchAll(/"(\/assets\/[^"]+)"/g), (m) => m[1]);
       assert.ok(assets.length >= 2);

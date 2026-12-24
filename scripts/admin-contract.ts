@@ -26,6 +26,7 @@ try {
     partner = await actor('partner');
   assert.equal((await send(dashboard, staff, undefined, reviewPort)).status, 503);
   await expectHttp(401, dashboard);
+  for (const role of [customer, partner, staff, otp]) await expectHttp(403, '/admin/client-ip', role);
   for (const role of [customer, partner]) {
     for (const path of [
       dashboard,

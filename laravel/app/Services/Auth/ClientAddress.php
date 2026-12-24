@@ -20,6 +20,25 @@ final class ClientAddress
         return inet_ntop($bytes);
     }
 
+    public function validConfiguration(): bool
+    {
+        $ranges = config('campaign.proxies');
+        return is_string($ranges) && match (config('campaign.ip_mode')) {
+            'direct' => $ranges === '',
+            'proxy' => $this->validRanges($ranges),
+            default => false,
+        };
+    }
+
+    public function fromRequest(\Illuminate\Http\Request $request): string
+    {
+        $peer = (string)$request->server('REMOTE_ADDR');
+        if (config('campaign.ip_mode') !== 'proxy') {
+            return $this->normalized($peer) ?? 'unknown';
+        }
+        return $this->resolve($peer, implode(',', $request->headers->all('x-forwarded-for')), (string)config('campaign.proxies'));
+    }
+
     public function resolve(string $peer, string $forwarded, string $cidrs): string
     {
         $remote = $this->normalized($peer);

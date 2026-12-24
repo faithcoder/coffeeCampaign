@@ -61,8 +61,12 @@ if (!$app->configurationIsCached() || !$app->environment("enhance")
     || config("campaign.intake") !== false
     || config("filesystems.disks.local.root") !== $argv[1]
     || !$app->routesAreCached()) exit(1);
+if (!$app->make(App\Services\Auth\ClientAddress::class)->validConfiguration()) {
+    fwrite(STDERR, "Set CLIENT_IP_MODE=direct with empty TRUSTED_PROXY_CIDRS, or proxy with verified CIDRs.".PHP_EOL);
+    exit(1);
+}
 $app->make("encrypter");
-' "$shared/private" || die 'Check the cached Enhance environment, Test storage, APP_KEY and disabled invoice intake.'
+' "$shared/private" || die 'Check the cached Enhance environment, IP mode, Test storage, APP_KEY and disabled invoice intake.'
 
 if (( $# )); then
     php artisan campaign:init-test "$2"

@@ -9,6 +9,7 @@ use App\Http\Middleware\CampaignAccess;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('admin')->middleware(CampaignAccess::class.':admin,admin')->group(function (): void {
+    Route::get('/client-ip', [AdminController::class, 'clientIp']);
     Route::get('/dashboard', [AdminController::class, 'dashboard']);
     Route::get('/overview', [AdminController::class, 'overview']);
     Route::post('/customers/{id}/name', [AdminController::class, 'rename'])->whereUuid('id');

@@ -12,6 +12,17 @@ use Illuminate\Support\Facades\DB;
 
 final class AdminController
 {
+    public function clientIp(Request $request): JsonResponse
+    {
+        if (!$request->user()->superUser) {
+            Access::reject(403, 'forbidden', 'Owner access required.');
+        }
+        return response()->json([
+            'mode' => config('campaign.ip_mode'),
+            'clientIp' => $request->attributes->get('campaign_ip'),
+        ]);
+    }
+
     public function dashboard(Request $request, Analytics $analytics): JsonResponse
     {
         $data = $request->validate(['hours' => 'sometimes|in:24,168,720']);

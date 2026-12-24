@@ -29,6 +29,28 @@ final class EnhanceTest extends TestCase
         }
     }
 
+    public function testDirectRequiresExplicitSelectionAndNoTrustList(): void
+    {
+        $addresses = new ClientAddress();
+        config(['campaign.proxies' => '', 'campaign.ip_mode' => 'proxy']);
+        self::assertFalse($addresses->validConfiguration());
+        config(['campaign.ip_mode' => 'direct']);
+        self::assertTrue($addresses->validConfiguration());
+        $request = \Illuminate\Http\Request::create('/', 'GET', [], [], [], [
+            'REMOTE_ADDR' => '::ffff:192.0.2.2', 'HTTP_X_FORWARDED_FOR' => '203.0.113.4',
+            'HTTP_CF_CONNECTING_IP' => '198.51.100.1', 'HTTP_FORWARDED' => 'for=192.0.2.55',
+        ]);
+        self::assertSame('192.0.2.2', $addresses->fromRequest($request));
+        config(['campaign.proxies' => '192.0.2.2/32']);
+        self::assertFalse($addresses->validConfiguration());
+        self::assertSame('192.0.2.2', $addresses->fromRequest($request));
+        config(['campaign.ip_mode' => 'typo']);
+        self::assertFalse($addresses->validConfiguration());
+        config(['campaign.ip_mode' => 'proxy']);
+        self::assertTrue($addresses->validConfiguration());
+        self::assertSame('203.0.113.4', $addresses->fromRequest($request));
+    }
+
     public function testHostedCommandsRejectOtherEnvironments(): void
     {
         $this->artisan('campaign:init-test coffee_test')->assertExitCode(1);

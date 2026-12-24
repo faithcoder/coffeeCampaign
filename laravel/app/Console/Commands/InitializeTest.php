@@ -19,6 +19,11 @@ final class InitializeTest extends Command
     {
         try {
             $profile->check();
+        } catch (Throwable) {
+            $this->error('Preflight failed. Check Enhance Test settings, storage and MariaDB access. No tables created.');
+            return self::FAILURE;
+        }
+        try {
             if ($this->argument('database') !== CampaignSchema::connection()['database']
                 || (int)DB::scalar("SELECT GET_LOCK('campaign_migrations', 10)") !== 1) {
                 return self::FAILURE;

@@ -54,11 +54,10 @@ final class CampaignTest
         } catch (Throwable) {
             Access::reject(503, 'unavailable', 'Test database unavailable.');
         }
-        $ranges = (string)config('campaign.proxies');
-        if ($ranges === '' && app()->environment('staging')) {
+        if (config('campaign.ip_mode') === 'proxy' && !config('campaign.proxies') && app()->environment('staging')) {
             Log::warning('No trusted proxies configured. Forwarded addresses ignored.');
         }
-        $ip = $this->addresses->resolve((string)$request->server('REMOTE_ADDR'), implode(',', $request->headers->all('x-forwarded-for')), $ranges);
+        $ip = $this->addresses->fromRequest($request);
         Log::withContext(['campaign_ip' => $ip]);
         $request->attributes->set('campaign_ip', $ip);
         $response = $next($request);

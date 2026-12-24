@@ -22,6 +22,7 @@ return [
     'auth' => env('CAMPAIGN_AUTH_ENABLED', false),
     'signing' => env('TEST_SIGNING_SECRET'),
     'encryption' => env('TEST_ENCRYPTION_KEY'),
+    'ip_mode' => env('CLIENT_IP_MODE', 'proxy'),
     'proxies' => env('TRUSTED_PROXY_CIDRS', ''),
     'legacy' => env('LEGACY_SCRYPT_ENABLED', false),
     'demo' => env('LOCAL_DEMO_ADMIN', false),
