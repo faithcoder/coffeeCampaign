@@ -2,7 +2,7 @@
 
 ## Direct Enhance Test release
 
-Use [the campaign.eyhost.top runbook](docs/enhance-laravel.md) for the standalone PHP release on the existing domain. No staging site is required. Package locally with `npm run build:enhance`. Use the dedicated `enhance.env.example` template, a fresh MariaDB Test database and private storage. The sections below describe local checks and earlier optional migration rehearsals. Do not mix their environment settings with the direct release.
+For campaign.eyhost.top use [direct GitHub deployment](docs/enhance-github.md) or [manual archive upload](docs/enhance-laravel.md). Neither needs a staging domain. The GitHub build runs in a fresh Enhance checkout. The archive build runs locally. Use the dedicated `enhance.env.example` template, a fresh MariaDB Test database and private storage. The sections below describe local checks and earlier optional migration rehearsals. Do not mix their environment settings with the direct release.
 
 ## Earlier migration rehearsals
 

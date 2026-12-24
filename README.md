@@ -1,8 +1,8 @@
 # hosting.com Coffee & Food Campaign
 
-[Direct Enhance Test deployment](docs/enhance-laravel.md) · [Validation and migration history](DEPLOYMENT.md) · [Existing Node.js Test site](docs/enhance.md)
+[Deploy from GitHub](docs/enhance-github.md) · [Upload an archive](docs/enhance-laravel.md) · [Validation and migration history](DEPLOYMENT.md) · [Existing Node.js Test site](docs/enhance.md)
 
-Run `npm run build:enhance` locally to package the React frontend and Laravel backend for campaign.eyhost.top. The standalone Test release runs on PHP and local MariaDB without a Node service. It requires an empty, separate Test database and private storage. Keep the existing website available for rollback. The Node commands below apply to the original application and local verification.
+For Enhance GitHub deployments, follow the first-time setup before using `bash scripts/deploy-enhance.sh` and publishing `laravel/public`. For manual uploads, run `npm run build:enhance` locally. The standalone Test release runs on PHP and local MariaDB without a Node service. It requires an empty, separate Test database and private storage. Keep the existing website available for rollback. The Node commands below apply to the original application and local verification.
 
 Upmind submits eligible invoice data to `POST /api/integrations/upmind/vouchers`. Laravel performs no billing API lookup. Intake defaults off for direct tests. See [the Test routing and eligibility rules](DEPLOYMENT.md#campaigns-and-inbound-invoices).
 

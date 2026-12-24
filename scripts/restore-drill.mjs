@@ -91,6 +91,10 @@ try{
   console.log('Disposable database',version.engine);
   const collation=maria?'utf8mb4_bin':'utf8mb4_0900_as_cs';
   for(const schema of isolated?['original','restored','regression','coffee_test','coffee_development','enhance_test']:['original','restored'])await connection.query('CREATE DATABASE ?? CHARACTER SET utf8mb4 COLLATE '+collation,[schema]);
+  if(maria && process.argv.includes('--enhance-github')) {
+   await connection.query('CREATE DATABASE github_test CHARACTER SET utf8mb4 COLLATE utf8mb4_bin');
+   run('bash',['scripts/test-enhance-github.sh',root],{stdio:'inherit',timeout:300000});
+  }
  }finally{await connection.end()}
  app('scripts/release-smoke.mjs','original',process.cwd(),['--unmigrated']);
  app('scripts/migrate.ts');app('scripts/seed-domain.ts');app('scripts/browser-check.ts');app('server/worker.ts');
