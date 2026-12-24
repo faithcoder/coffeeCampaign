@@ -1,5 +1,7 @@
 # Test Laravel directly on campaign.eyhost.top
 
+For optional [live SMTP and BulkSMSBD delivery](enhance-delivery.md), use the owner switch after setup. The default installation keeps messages local.
+
 This procedure temporarily replaces the application serving the existing hostname. There is no staging domain. Use a maintenance window, restrict the site to your testers at the edge and origin, and use fictional data. Keep the old release, database and evidence intact. If normal users need uninterrupted access, postpone the switch. Pushing this branch does not switch Enhance.
 
 ## Prepare the release locally
@@ -74,7 +76,7 @@ cd /home/SITE/private/release-REVISION/laravel && /usr/bin/flock -n /home/SITE/p
 
 Create a fictional partner, branch, invitation and campaign. Issue a manual voucher to a fictional recipient. For simulated invitations and OTPs, run `php artisan campaign:deliver` if needed, then `php artisan campaign:test-inbox` in a private terminal. Enter the exact test email or phone. The command lists up to five recent messages from the last 15 minutes. OTP expiry still applies. Confirm branch search, camera QR, PIN and dashboard approval, receipt upload and review, a simulated payout, audit records and matching totals. A ৳400 bill consumes one ৳500 voucher, credits ৳400 and forfeits ৳100. Check refresh and duplicate submission. Run campaign:verify and campaign:operations again. Monitor task exits, available space and private log rotation.
 
-Invoice intake defaults off. Keep actual Upmind traffic, external SMTP, SMS, refund changes and real payouts disabled. This release cannot serve Live transactions.
+Invoice intake defaults off. Keep actual Upmind traffic, refund changes and real payouts disabled. Enable external messages separately after the local checks. This release cannot serve Live transactions.
 
 ## Restore the existing application
 

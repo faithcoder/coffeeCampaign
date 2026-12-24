@@ -64,7 +64,7 @@ function Channel({config,api,access}:{config:Config;api:Api;access:Access}){
    <label>{email?'SMTP password':'SMS API key'}<input name="secret" type="password" autoComplete="new-password" required={!saved.configured} placeholder={saved.configured?'Saved · leave blank to keep':'Enter credential'}/></label>
    <button disabled={busy||!access.manage}>Save {email?'email':'SMS'} settings</button>
    {saved.configured&&<button type="button" className="quiet" disabled={busy||dirty} onClick={check}>Check saved {email?'email':'SMS'} locally</button>}
-   {saved.configured&&<button type="button" className="quiet" disabled={busy||dirty} onClick={sample}>Queue local sample {email?'email':'SMS'}</button>}
+   {saved.configured&&<button type="button" className="quiet" disabled={busy||dirty} onClick={sample}>Queue sample {email?'email':'SMS'} locally</button>}
   </form>
   {dirty&&<small>Save changes before testing.</small>}
   {access.hosted&&access.superUser&&!access[saved.channel]&&<p>External {email?'email':'SMS'} is off. In the shared .env set {saved.channel.toUpperCase()}_DELIVERY_MODE=allowlist and TEST_{saved.channel.toUpperCase()}_ALLOWLIST{email?' and TEST_SMTP_HOST':''}. Rebuild the Laravel configuration cache.</p>}

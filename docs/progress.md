@@ -352,3 +352,9 @@ Actual Enhance build PATH, PHP configuration, database privileges, trusted proxy
 Set CLIENT_IP_MODE=direct and leave TRUSTED_PROXY_CIDRS empty for a restricted direct-address test. Laravel uses normalized REMOTE_ADDR and ignores forwarded headers. Existing deployments default to proxy mode and keep the verified right-to-left chain. The Enhance build checks both settings before database initialization. The owner can compare /api/admin/client-ip on two networks. See [deployment and verification](enhance-github.md#choose-how-php-identifies-visitors).
 
 Verified on PHP 8.5.3 and disposable MariaDB 11.8.10. Both direct-mode GitHub builds passed. The hosted HTTP drill checked owner access, no-store responses, direct and trusted proxy handling with different forwarded values and refusal of anonymous or non-owner access. PSR-12, 79 PHPUnit tests with 141 assertions, 105 routes, 32 Node unit tests, 18 database tests, eight browser suites and restore checks passed. No live domain, Cloudflare path or actual Enhance ingress was tested. Verify visitor IPs on independent networks before opening access.
+
+## Enhance email and SMS delivery
+
+The owner can enable real SMTP and BulkSMSBD sends on campaign.eyhost.top independently of the campaign's Test workspace. Both channels default to local. The [activation guide](enhance-delivery.md) covers provider checks, restricted and broad recipient lists, the Live switch and rollback. Existing local samples stay local. The worker checks mode, settings revisions and recipients before a single external attempt.
+
+Verified with 81 PHPUnit tests, MariaDB 11.8.10, Chromium dashboard and workflow checks, restore drills, two Enhance builds, TLS and STARTTLS loopback tests and simulated BulkSMSBD balance and submission responses. The hosted drill covered owner switching, stale revisions, blocked recipients and cancellation. Real credentials, network access and receipt still require verification on the deployed site.

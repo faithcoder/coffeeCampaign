@@ -1,5 +1,7 @@
 # Coffee Campaign deployment
 
+For optional [live SMTP and BulkSMSBD delivery](docs/enhance-delivery.md), use the owner switch after setup. The default installation keeps messages local.
+
 ## Direct Enhance Test release
 
 For campaign.eyhost.top use [direct GitHub deployment](docs/enhance-github.md) or [manual archive upload](docs/enhance-laravel.md). Neither needs a staging domain. The GitHub build runs in a fresh Enhance checkout. The archive build runs locally. Use the dedicated `enhance.env.example` template, a fresh MariaDB Test database and private storage. The sections below describe local checks and earlier optional migration rehearsals. Do not mix their environment settings with the direct release.

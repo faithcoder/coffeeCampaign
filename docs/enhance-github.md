@@ -1,5 +1,7 @@
 # Deploy the Laravel Test site from GitHub
 
+For optional [live SMTP and BulkSMSBD delivery](enhance-delivery.md), use the owner switch after setup. The default installation keeps messages local.
+
 This procedure switches the existing campaign.eyhost.top website to an isolated Test installation. The old application's accounts, vouchers, evidence and jobs stay in its original database and storage. Keep real users and Upmind traffic off this hostname during testing. No separate staging domain is needed.
 
 ## 1. Prepare the website
@@ -113,7 +115,7 @@ In Enhance Cron Jobs schedule one task every minute. Use the exact PHP and flock
 cd "$HOME/deploys/current/laravel" && /usr/bin/flock -n "$HOME/campaign-shared/worker.lock" /usr/bin/php artisan campaign:deliver >> "$HOME/campaign-shared/logs/worker.log" 2>&1
 ```
 
-Confirm the log advances and rotate it. Run `php artisan campaign:test-inbox` in a private SSH terminal for simulated messages after processing. Verify a fictional voucher, partner approval, receipt review and settlement. For a ৳400 bill and ৳500 voucher check a ৳400 payable and ৳100 forfeited. Check campaign:verify and campaign:operations again. Real delivery, invoice intake and transfers stay disabled.
+Confirm the log advances and rotate it. Run `php artisan campaign:test-inbox` in a private SSH terminal for simulated messages after processing. Verify a fictional voucher, partner approval, receipt review and settlement. For a ৳400 bill and ৳500 voucher check a ৳400 payable and ৳100 forfeited. Check campaign:verify and campaign:operations again. Email and SMS default to local delivery. Invoice intake and transfers stay disabled.
 
 ## 5. Updates and rollback
 

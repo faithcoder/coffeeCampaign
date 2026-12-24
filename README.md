@@ -1,5 +1,7 @@
 # hosting.com Coffee & Food Campaign
 
+For optional [live SMTP and BulkSMSBD delivery](docs/enhance-delivery.md), use the owner switch after setup. The default installation keeps messages local.
+
 [Deploy from GitHub](docs/enhance-github.md) · [Upload an archive](docs/enhance-laravel.md) · [Validation and migration history](DEPLOYMENT.md) · [Existing Node.js Test site](docs/enhance.md)
 
 For Enhance GitHub deployments, follow the first-time setup before using `bash scripts/deploy-enhance.sh` and publishing `laravel/public`. For manual uploads, run `npm run build:enhance` locally. The standalone Test release runs on PHP and local MariaDB without a Node service. It requires an empty, separate Test database and private storage. Keep the existing website available for rollback. The Node commands below apply to the original application and local verification.
