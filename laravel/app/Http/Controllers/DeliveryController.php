@@ -46,7 +46,7 @@ final class DeliveryController
         if (isset($row->kind)) {
             $row->recipient = $p['to'] ?? null;
             $row->subject = $row->kind === 'upmind' ? 'Callback' : ($p['subject'] ?? 'Hosting.com · '.str_replace('_', ' ', $p['template'] ?? 'Campaign'));
-            $row->transport = $p['transport'] ?? 'Local';
+            $row->transport = isset($p['_destination']) ? 'HTTPS webhook' : ($p['transport'] ?? 'Local');
         }
         return Catalog::dates((array) $row);
     }

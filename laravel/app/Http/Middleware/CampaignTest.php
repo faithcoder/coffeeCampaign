@@ -23,7 +23,10 @@ final class CampaignTest
     public function handle(Request $request, Closure $next): Response
     {
         $origin = config('app.url');
-        $inbound = $request->routeIs('invoice.receive');
+        $inbound = $request->routeIs('invoice.*');
+        if ($request->routeIs('invoice.receive') && !app()->environment(['local', 'testing'])) {
+            Access::reject(503, 'not_configured', 'Use the signed v2 invoice endpoint.');
+        }
         $enabled = config($inbound ? 'campaign.intake' : 'campaign.auth');
         if ($enabled !== true || config('app.debug')
             || !in_array(config('campaign.email_owner'), ['app','upmind'], true)

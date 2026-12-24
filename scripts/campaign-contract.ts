@@ -31,7 +31,7 @@ try {
   await expectHttp(403, '/admin/list/campaigns', customer);
   await expectHttp(403, campaigns, { ...admin, csrf: 'invalid' }, form);
   await expectHttp(409, campaigns, admin, { ...form, automatic: true });
-  await expectHttp(422, campaigns, admin, { ...form, automatic: true, minimumUsdCents: 2000 });
+  await expectHttp(422, campaigns, admin, { ...form, automatic: true, minimumUsdCents: -1 });
   await expectHttp(422, campaigns, admin, { ...form, outletIds: [randomUUID()] });
   await expectHttp(422, campaigns, admin, { ...form, endsAt: form.startsAt });
   const { id } = await (await expectHttp(201, campaigns, admin, form)).json();

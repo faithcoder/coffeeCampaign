@@ -7,8 +7,8 @@ export function Integrations({api}:{api:Api}){
  useEffect(()=>{api('/admin/integrations').then(set).catch(e=>fail(e.message))},[api]);
  if(!data)return <p role="status">{error||'Loading integration status…'}</p>;
  return <div className="panel padded">
-  <h2>Upmind v1</h2>
-  <Facts items={[[ 'Workspace','Test only'],['Issuance','POST /api/integrations/upmind/vouchers'],['Signing secret',data.configured?'Configured on server':'Missing'],['Eligibility','Upmind verifies payment above USD 15'],['Voucher email',data.voucherEmailOwner==='app'?'App · Test Inbox only':'Upmind'],['Redemption webhook','Local receiver'],['Live delivery','Disabled']]}/>
+  <h2>Upmind v{data.apiVersion??1}</h2>
+  <Facts items={[[ 'Workspace','Test only'],['Issuance',data.apiVersion===2?'POST /api/integrations/upmind/v2/vouchers':'POST /api/integrations/upmind/vouchers'],['Invoice intake',data.configured?'Enabled':'Disabled'],['Eligibility',data.apiVersion===2?(data.minimumMinor==null?'No active campaign':'Above USD '+(data.minimumMinor/100).toFixed(2)):'Upmind verifies payment above USD 15'],['Voucher email',data.voucherEmailOwner==='app'?'Campaign app':'Upmind'],['Redemption webhook',data.webhook?'HTTPS for new invoices':'Local simulation']]}/>
   <h3>Recent issuance requests</h3><p>View webhook attempts and retries under Deliveries.</p>
   {data.events.map((r:any)=><p key={r.id}>{date(r.created_at,true)} · HTTP {r.detail.status} · {clean(r.detail.result)} · {r.detail.elapsedMs} ms</p>)}
   {!data.events.length&&<p>No issuance requests recorded yet.</p>}

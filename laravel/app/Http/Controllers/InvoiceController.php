@@ -7,6 +7,9 @@ namespace App\Http\Controllers;
 use App\Services\Admin\AuditDetail;
 use App\Services\Auth\Access;
 use App\Services\Campaigns\InvoiceIntake;
+use App\Services\Campaigns\Upmind;
+use App\Services\Campaigns\VoucherIssuer;
+use App\Models\Campaign;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -17,6 +20,25 @@ use Throwable;
 
 final class InvoiceController
 {
+    public function rule(Request $request): JsonResponse
+    {
+        Access::limit('invoice-rule:'.$request->attributes->get('campaign_ip'), 60, 60);
+        Upmind::authenticate($request);
+        $campaign = Campaign::issuing()->where('auto_slot', 1)->first();
+        return response()->json(['active' => (bool)$campaign, 'currency' => 'USD', 'operator' => 'gt',
+            'minimumMinor' => $campaign?->minimum_usd_cents]);
+    }
+
+    public function resend(Request $request, string $id, VoucherIssuer $issuer): JsonResponse
+    {
+        if (!$request->user()->staffAccess) {
+            Access::reject(403, 'staff_only', 'Sign in with an administrator password.');
+        }
+        $data = $request->validate(['channel' => 'required|in:email,sms', 'reason' => 'required|string|min:3|max:255',
+            'requestId' => 'required|uuid']);
+        return response()->json($issuer->resend($id, $request->user()->id, $data));
+    }
+
     public function receive(Request $request, InvoiceIntake $intake): JsonResponse
     {
         $start = hrtime(true);
@@ -27,7 +49,11 @@ final class InvoiceController
                 Access::reject(400, 'invalid_request', 'A JSON invoice is required.');
             }
             // Laravel's normal input middleware trims strings. Verify the original JSON values.
-            $data = $intake->validate($request->getContent(), config('campaign.signing'));
+            $paid = $request->routeIs('invoice.paid');
+            if ($paid) {
+                Upmind::authenticate($request);
+            }
+            $data = $intake->validate($request->getContent(), (string)config('campaign.upmind_key'), $paid);
             [$status,$body] = $intake->receive($data);
             return response()->json($body, $status);
         } catch (HttpResponseException $error) {
@@ -67,6 +93,8 @@ final class InvoiceController
         }
         return response()->json([
             'configured' => config('campaign.intake') === true,
+            'apiVersion' => 2, 'webhook' => config('campaign.callback_enabled') === true,
+            'minimumMinor' => Campaign::issuing()->where('auto_slot', 1)->value('minimum_usd_cents'),
             'voucherEmailOwner' => config('campaign.email_owner'), 'events' => $events,
         ]);
     }

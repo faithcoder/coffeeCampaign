@@ -20,8 +20,18 @@ final class VoucherIssuer
         $query = Campaign::issuing();
         $campaign = ($campaignId ? $query->whereKey($campaignId) : $query->where('auto_slot', 1))
             ->lockForUpdate()->first();
-        if (!$campaign || (!$campaignId && (!Eligibility::attested($invoice)
-            || $campaign->minimum_usd_cents !== Eligibility::ATTESTED_MINIMUM))) {
+        if (!$campaign) {
+            return null;
+        }
+        if (isset($invoice->paid_usd_cents)) {
+            if (config('campaign.email_owner') !== 'app' || config('campaign.mail_suppressed') !== true) {
+                Access::reject(409, 'sender', 'Confirm application-only voucher email ownership first.');
+            }
+            if ($campaignId || $invoice->state !== 'pending_review' || $invoice->paid_usd_cents <= $campaign->minimum_usd_cents) {
+                return null;
+            }
+        } elseif ((!$campaignId && !Eligibility::attested($invoice))
+            || (Eligibility::attested($invoice) && $campaign->minimum_usd_cents !== Eligibility::ATTESTED_MINIMUM)) {
             return null;
         }
         $branches = DB::table('campaign_outlets as co')->join('outlets as o', 'o.id', '=', 'co.outlet_id')
@@ -91,22 +101,62 @@ final class VoucherIssuer
         Access::reject(409, 'codes_full', 'All four-digit voucher codes are in use.');
     }
 
-    public function notify(object $invoice, object $voucher, bool $manual, ?string $phone = null): void
+    public function resend(string $id, string $actor, array $data): array
+    {
+        $channel = $data['channel'];
+        $key = "reissue:$channel:$id:".$data['requestId'];
+        return DB::transaction(function () use ($actor, $channel, $data, $id, $key) {
+            $voucher = DB::table('vouchers')->where('id', $id)->where('state', 'available')
+                ->whereRaw('expires_at>UTC_TIMESTAMP(3)')->lockForUpdate()->first()
+                ?? Access::reject(409, 'unavailable', 'Only unused, unexpired vouchers can be resent.');
+            $invoice = DB::table('invoice_requests')->where('id', $voucher->request_id)->first();
+            if ($voucher->source === 'upmind' && config('campaign.email_owner') !== 'app') {
+                Access::reject(409, 'sender', 'Confirm application email ownership first.');
+            }
+            if (DB::table('delivery_outbox')->where('delivery_key', $key)->exists()) {
+                return ['message' => 'This send request was already recorded.'];
+            }
+            $phone = null;
+            if ($channel === 'sms') {
+                $phone = DB::table('contacts')->where(['user_id' => $voucher->user_id,'kind' => 'phone'])
+                    ->whereNotNull('verified_at')->orderByDesc('verified_at')->value('value');
+                if (!$phone && $invoice->paid_usd_cents !== null) {
+                    $phone = \App\Services\Auth\Contacts::phone($invoice->phone_unverified);
+                }
+                if (!$phone || DB::table('contacts')->where(['kind' => 'phone','value' => $phone])
+                    ->where('user_id', '<>', $voucher->user_id)->exists()) {
+                    Access::reject(409, 'phone', 'A verified customer phone or signed invoice phone is required.');
+                }
+            }
+            if (DB::table('delivery_outbox')->where('delivery_key', 'like', "reissue:$channel:$id:%")
+                ->whereRaw('created_at > UTC_TIMESTAMP(3) - INTERVAL 1 HOUR')->count() >= 3) {
+                Access::reject(429, 'rate_limited', 'Limit of three resends per channel per voucher per hour.');
+            }
+            $this->notify($invoice, $voucher, false, $phone, $key);
+            Access::audit($actor, 'voucher.resent', $id, ['channel' => $channel, 'reason' => $data['reason']]);
+            $payload = json_decode(DB::table('delivery_outbox')->where('delivery_key', $key)->value('payload'));
+            return ['message' => isset($payload->transport) ? 'Queued for '.$payload->transport.'.' : 'Queued in the local Test inbox only.'];
+        });
+    }
+
+    public function notify(object $invoice, object $voucher, bool $manual, ?string $phone = null, ?string $resend = null): void
     {
         $url = rtrim(config('app.url'), '/').'/dashboard';
         $expires = CarbonImmutable::parse($voucher->expires_at, 'UTC')->setTimezone('Asia/Dhaka');
         $expiry = $expires->format('j F Y, H:i');
         $subject = 'Your hosting.com Coffee & Food voucher is ready';
-        $this->queue(($manual ? 'manual-email:' : 'voucher-ready:').$voucher->id, 'email', [
-            'template' => 'ready_voucher', 'to' => $invoice->signed_email, 'invoiceNumber' => $invoice->invoice_number,
-            'url' => $url, 'subject' => $subject,
-            'message' => implode("\n\n", [$subject, $voucher->offer, "Invoice: $invoice->invoice_number",
-                "Coupon code: $voucher->code", "Valid until $expiry (Bangladesh time).",
-                "Sign in at $url with $invoice->signed_email. We’ll email you a separate one-time login code.",
-                'Choose an eligible outlet or scan its QR code at the counter. You can use this voucher once.']),
-        ]);
+        if (!$phone || !$resend) {
+            $this->queue($resend ?? (($manual ? 'manual-email:' : 'voucher-ready:').$voucher->id), 'email', [
+                'template' => 'ready_voucher', 'to' => $invoice->signed_email, 'invoiceNumber' => $invoice->invoice_number,
+                'url' => $url, 'subject' => $subject,
+                'message' => implode("\n\n", [$subject, $voucher->offer, "Invoice: $invoice->invoice_number",
+                    "Coupon code: $voucher->code", "Valid until $expiry (Bangladesh time).",
+                    "Sign in at $url with $invoice->signed_email. We’ll email you a separate one-time login code.",
+                    'Choose an eligible outlet or scan its QR code at the counter. You can use this voucher once.']),
+            ]);
+        }
         if ($phone) {
-            $this->queue('manual-voucher:'.$voucher->id, 'sms', [
+            $this->queue($resend ?? ('manual-voucher:'.$voucher->id), 'sms', [
                 'template' => 'manual_voucher', 'to' => $phone,
                 'message' => "Hosting.com invoice $invoice->invoice_number | Voucher $voucher->code | Expires ".$expires->format('d/m/Y')." | $url",
             ]);

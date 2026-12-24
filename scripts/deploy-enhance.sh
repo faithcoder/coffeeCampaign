@@ -7,8 +7,8 @@ shared="${HOME:?Website home required}/campaign-shared"
 die() { printf '%s\n' "$*" >&2; exit 1; }
 
 if (( $# )); then
-    [[ $# == 2 && $1 == --init-test && $2 =~ ^[a-zA-Z0-9_]+_test$ ]] ||
-        die 'Usage: bash scripts/deploy-enhance.sh [--init-test DATABASE_test]'
+    [[ $# == 2 && ( $1 == --init-test || $1 == --upgrade-invoices ) && $2 =~ ^[a-zA-Z0-9_]+_test$ ]] ||
+        die 'Usage: bash scripts/deploy-enhance.sh [--init-test|--upgrade-invoices DATABASE_test]'
 fi
 [[ -f "$shared/.env" && ! -L "$shared/.env" && -d "$shared/private" && ! -L "$shared/private" ]] ||
     die 'Prepare ~/campaign-shared/.env and private/ first. See docs/enhance-github.md.'
@@ -58,7 +58,6 @@ require "vendor/autoload.php";
 $app = require "bootstrap/app.php";
 $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
 if (!$app->configurationIsCached() || !$app->environment("enhance")
-    || config("campaign.intake") !== false
     || config("filesystems.disks.local.root") !== $argv[1]
     || !$app->routesAreCached()) exit(1);
 if (!$app->make(App\Services\Auth\ClientAddress::class)->validConfiguration()) {
@@ -66,10 +65,14 @@ if (!$app->make(App\Services\Auth\ClientAddress::class)->validConfiguration()) {
     exit(1);
 }
 $app->make("encrypter");
-' "$shared/private" || die 'Check the cached Enhance environment, IP mode, Test storage, APP_KEY and disabled invoice intake.'
+' "$shared/private" || die 'Check the cached Enhance environment, IP mode, Test storage, APP_KEY and Upmind configuration.'
 
 if (( $# )); then
-    php artisan campaign:init-test "$2"
+    if [[ $1 == --upgrade-invoices ]]; then
+        php artisan campaign:upgrade-invoices "$2"
+    else
+        php artisan campaign:init-test "$2"
+    fi
 fi
 php artisan campaign:verify
 echo 'Enhance Test build verified. Publish laravel/public.'

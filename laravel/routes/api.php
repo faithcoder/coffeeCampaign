@@ -29,6 +29,8 @@ Route::middleware(CampaignTest::class)->group(function (): void {
 });
 
 Route::middleware(CampaignTest::class)->group(function (): void {
+    Route::get('/integrations/upmind/v2/rule', [InvoiceController::class, 'rule'])->name('invoice.rule');
+    Route::post('/integrations/upmind/v2/vouchers', [InvoiceController::class, 'receive'])->name('invoice.paid');
     Route::post('/integrations/upmind/vouchers', [InvoiceController::class, 'receive'])->name('invoice.receive');
 
     Route::middleware(CampaignAccess::class.':own')->group(function (): void {
@@ -52,6 +54,7 @@ Route::middleware(CampaignTest::class)->group(function (): void {
     Route::prefix('admin')->middleware(CampaignAccess::class.':issue')->group(function (): void {
         Route::post('/customers', [ManualVoucherController::class,'customer']);
         Route::post('/vouchers', [ManualVoucherController::class,'grant']);
+        Route::post('/vouchers/{id}/resend', [InvoiceController::class, 'resend'])->whereUuid('id');
         Route::post('/vouchers/{id}/action', [ManualVoucherController::class,'change'])->whereUuid('id');
     });
 });

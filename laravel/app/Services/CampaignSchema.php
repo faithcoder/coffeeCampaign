@@ -36,7 +36,7 @@ final class CampaignSchema
         }
 
         $files = glob(base_path('../migrations/*.sql'));
-        if (!$files || count($files) < 56) {
+        if (!$files || count($files) < 57) {
             throw new RuntimeException('Incomplete campaign migration manifest.');
         }
 

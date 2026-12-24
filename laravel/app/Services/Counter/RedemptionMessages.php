@@ -43,10 +43,12 @@ final class RedemptionMessages
     {
         $discount = $this->amount($redemption->discount_poisha);
         if ($voucher->source === 'upmind') {
-            // Preserve the local Test worker event. No billing network request is made.
+            // Bind events to the receiver approved at intake. Never export historical test events.
+            $target = $voucher->upmind_callback_target ?? null;
             $this->outbox->enqueue('redemption:'.$redemption->id, 'upmind', [
+                ...($target ? ['_destination' => $target] : []),
                 'event' => 'voucher.redeemed','invoiceNumber' => $voucher->invoice_number,
-                'validatedCode' => hash_hmac('sha256', $voucher->invoice_number.':'.$voucher->signed_email, config('campaign.signing')),
+                'validatedCode' => hash_hmac('sha256', $voucher->invoice_number.':'.$voucher->signed_email, (string)config('campaign.upmind_key')),
                 'voucher' => ['offer' => $voucher->offer],
                 'redemption' => [
                     'reference' => $redemption->reference,

@@ -57,6 +57,6 @@ export function signed(email: string, invoiceNumber: string = randomUUID()) {
     invoiceNumber,
     phone: '01700-000000',
     customerName: 'Campaign Fixture',
-    validatedCode: signInvoice(invoiceNumber, email, process.env.TEST_SIGNING_SECRET!),
+    validatedCode: signInvoice(invoiceNumber, email, process.env.UPMIND_SIGNING_SECRET!),
   };
 }

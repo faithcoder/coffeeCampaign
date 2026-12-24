@@ -29,9 +29,6 @@ final class CampaignEditor
         }
         $this->checkWindow($input['state'], $end);
         $minimum = $input['minimumUsdCents'] ?? Eligibility::ATTESTED_MINIMUM;
-        if ($input['automatic'] && $minimum !== Eligibility::ATTESTED_MINIMUM) {
-            Access::reject(422, 'upstream_threshold', 'The signed invoice feed only attests to the agreed USD 15 threshold.');
-        }
         $fields = [
             'name' => $input['name'], 'offer' => $input['offer'], 'terms' => $input['terms'],
             'terms_version' => (string) Str::uuid(), 'face_poisha' => $input['facePoisha'],

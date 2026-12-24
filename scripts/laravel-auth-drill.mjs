@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import { spawn, execFileSync } from 'node:child_process';
 import { once } from 'node:events';
 import { createServer } from 'node:net';
-import { randomBytes } from 'node:crypto';
+import mysql from 'mysql2/promise';
+import { readdir,readFile } from 'node:fs/promises';
+import { createHash,randomBytes } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import path from 'node:path';
 import { mkdir } from 'node:fs/promises';
@@ -68,6 +70,7 @@ export async function authDrill(options, root, driver) {
     CAMPAIGN_DELIVERY_ENABLED: 'true',
     CAMPAIGN_WORKER_ENABLED: 'true',
     CAMPAIGN_MANAGEMENT_ENABLED: 'true',
+    UPMIND_SIGNING_SECRET: randomBytes(32).toString('hex'), UPMIND_EMAIL_SUPPRESSED: 'true', TEST_VOUCHER_EMAIL_OWNER: 'app',
     INVOICE_INTAKE_ENABLED: 'true',
     LARAVEL_STORAGE_PATH: path.join(root, 'laravel-storage'),
     TRUSTED_PROXY_CIDRS: '127.0.0.1/32',
@@ -99,7 +102,26 @@ export async function authDrill(options, root, driver) {
       delete hosted.LARAVEL_STORAGE_PATH;
       delete hosted.APP_CONFIG_CACHE;
       artisan('optimize');
-      assert.match(artisan('route:list'), /105.*routes/);
+      assert.match(artisan('route:list'), /108.*routes/);
+    }
+    if (!archive && hosted.DB_SOCKET.startsWith('/tmp/coffee-drill-')) {
+      const fixture = await mysql.createConnection({socketPath:hosted.DB_SOCKET,user:'root'});
+      try {
+        await fixture.query('CREATE DATABASE upgrade_test CHARACTER SET utf8mb4 COLLATE utf8mb4_bin');
+        await fixture.query('USE upgrade_test');
+        await fixture.query('CREATE TABLE schema_migrations(name VARCHAR(255) PRIMARY KEY, checksum CHAR(64) NOT NULL)');
+        for (const name of (await readdir('migrations')).filter(n=>n.endsWith('.sql')).sort().slice(0,56)) {
+          const sql=await readFile('migrations/'+name,'utf8');
+          await fixture.query(sql);
+          await fixture.execute('INSERT INTO schema_migrations VALUES(?,?)',[name, createHash('sha256').update(sql).digest('hex')]);
+        }
+        const upgrade = () => execFileSync('php',['artisan','campaign:upgrade-invoices','upgrade_test'],{
+          cwd,env:{...hosted,DB_DATABASE:'upgrade_test',INVOICE_INTAKE_ENABLED:'true'},timeout:30000});
+        upgrade();
+        upgrade();
+        assert.equal((await fixture.query('SELECT * FROM schema_migrations'))[0].length,57);
+        console.log('Signed intake preflight and repeat-safe upgrade from migration 056 passed.');
+      } finally { await fixture.end(); }
     }
     assert.match(artisan('campaign:init-test', 'enhance_test'), /initialized/);
     assert.throws(() => artisan('campaign:init-test', 'enhance_test'));

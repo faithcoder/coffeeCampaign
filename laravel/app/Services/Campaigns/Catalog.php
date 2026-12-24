@@ -72,16 +72,16 @@ final class Catalog
                 ['name','offer'], 'active',
             ],
             'requests' => [
-                DB::table('invoice_requests')->select('id', 'invoice_number', 'customer_name', 'email_key', 'state', 'reason', 'created_at'),
-                ['invoice_number','customer_name','email_key','reason'], 'pending_review',
+                DB::table('invoice_requests')->select('id', 'invoice_number', 'customer_name', 'email_key', 'upmind_customer_id', 'paid_usd_cents', 'state', 'reason', 'created_at'),
+                ['invoice_number','customer_name','email_key','reason','upmind_customer_id'], 'pending_review',
             ],
             'vouchers' => [
                 DB::table('vouchers as v')->join('users as u', 'u.id', '=', 'v.user_id')
                     ->join('campaigns as c', 'c.id', '=', 'v.campaign_id')->join('invoice_requests as i', 'i.id', '=', 'v.request_id')
                     ->selectRaw("v.id,v.code,v.offer,v.percent_bps,v.source,v.face_poisha,v.created_at,v.expires_at,v.terms,
-                        c.name AS campaign,u.email,u.name,i.invoice_number,
+                        c.name AS campaign,u.email,u.name,i.invoice_number,i.upmind_customer_id,i.paid_usd_cents,
                         IF(v.state='available' AND v.expires_at<=UTC_TIMESTAMP(3),'expired',v.state) AS state"),
-                ['email','name','invoice_number','code','campaign'], 'available',
+                ['email','name','invoice_number','code','campaign','upmind_customer_id'], 'available',
             ],
         };
         $query = DB::query()->fromSub($source, 'entries');

@@ -25,7 +25,7 @@ function cells(page:string,r:Row){
   case 'Campaigns':return [<>{r.name}<small>{r.offer}</small></>,(r.percent_bps?r.percent_bps/100+'% ≤ ':'')+money(r.face_poisha),r.validity_days+' days',<Status value={r.state}/>];
   case 'Customers':return [r.name,r.email,r.phone||'—',r.vouchers,date(r.created_at)];
   case 'Partners':return [r.name,r.branches,r.active,date(r.created_at)];
-  case 'Requests':return [r.invoice_number,r.customer_name||r.email_key,date(r.created_at),<Status value={r.state}/>];
+  case 'Requests':return [<>{r.invoice_number}{r.upmind_customer_id&&<small>Upmind ID · {r.upmind_customer_id}</small>}</>,r.customer_name||r.email_key,date(r.created_at),<Status value={r.state}/>];
   case 'Receipts':return [<>{r.partner}<small>{r.branch} · {r.reference.slice(-8)}</small></>,money(+r.bill_bdt*100),money(+r.discount_bdt*100),<Status value={r.status}/>];
   case 'Payouts':return [<>{r.partner}<small>Batch {r.id.slice(0,8)}</small></>,money(+r.allocated_bdt*100),date(r.created_at),<Status value={r.state}/>];
   default:return [clean(r.action),r.actor||'System',date(r.created_at,true),r.entity_id.slice(0,8)];
@@ -105,14 +105,17 @@ export function Records({page,api,create,changed}:{page:string,api:Api,create:bo
    </form></>;
 
    case 'Vouchers':return <>
-    <Facts items={[[r.invoice_number.startsWith('TEST:')?'Test grant':'Invoice',r.invoice_number],['Code',r.code],['Offer',r.offer],['Issued',date(r.created_at,true)],['Expiry',date(r.expires_at,true)],['Terms',r.terms]]}/>
-    {r.state==='available'&&<>{why}<p>Both actions permanently disable this voucher.</p>
+    <Facts items={[[r.invoice_number.startsWith('TEST:')?'Test grant':'Invoice',r.invoice_number],['Upmind customer ID',r.upmind_customer_id??'—'],['Code',r.code],['Offer',r.offer],['Issued',date(r.created_at,true)],['Expiry',date(r.expires_at,true)],['Terms',r.terms]]}/>
+    {r.state==='available'&&<>{why}<h4>Send the existing voucher</h4>
+     <p>Email goes to the invoice address. SMS uses a verified phone or the signed invoice phone. Live delivery may incur charges.</p>
+     {['email','sms'].map(channel=><button key={channel} disabled={!valid} onClick={()=>{if(window.confirm('Send the existing voucher by '+channel.toUpperCase()+'?'))void act('vouchers/'+r.id+'/resend',{channel,reason,requestId:crypto.randomUUID()})}}>Resend {channel==='sms'?'SMS':'email'}</button>)}
+     <h4>Disable voucher</h4><p>Both actions permanently disable this voucher.</p>
      {['expire','revoke'].map(action=><button className="quiet" key={action} disabled={!valid} onClick={()=>act('vouchers/'+r.id+'/action',{action,reason})}>{clean(action)} voucher</button>)}</>}
    </>;
    case 'Campaigns':return <><p>{date(r.starts_at)} – {date(r.ends_at)}</p>
     <button onClick={()=>{setOpen('');setEditing(r.id);window.scrollTo(0,0)}}>Edit campaign</button>
     {['active','paused','ended'].filter(s=>s!==r.state).map(s=><button className="quiet" key={s} disabled={busy} onClick={()=>act('campaigns/'+r.id+'/state',{state:s})}>{s==='active'?'Activate':s==='paused'?'Pause':'End campaign'}</button>)}</>;
-   case 'Requests':return <><p>{r.email_key} · {r.reason&&clean(r.reason)}</p>{r.state==='pending_review'&&<>{why}{['approve','reject'].map(decision=><button key={decision} disabled={!valid} onClick={()=>act('requests/'+r.id+'/decision',{decision,reason})}>{clean(decision)}</button>)}</>}</>;
+   case 'Requests':return <><Facts items={[['Upmind customer ID',r.upmind_customer_id??'—'],['Payment',r.paid_usd_cents!=null?'USD '+(r.paid_usd_cents/100).toFixed(2):'—']]}/><p>{r.email_key} · {r.reason&&clean(r.reason)}</p>{r.state==='pending_review'&&<>{why}{['approve','reject'].map(decision=><button key={decision} disabled={!valid} onClick={()=>act('requests/'+r.id+'/decision',{decision,reason})}>{clean(decision)}</button>)}</>}</>;
    case 'Receipts':return <><p>{r.reference} · {date(r.created_at,true)} · Voucher {money(r.face_bdt*100)} · Customer paid {money(r.customer_paid_bdt*100)}</p>
     <a target="_blank" rel="noreferrer" href={'/api/admin/receipts/'+r.id+'/image'}>View private receipt</a>
     {r.status==='submitted'?<>{why}{['approved','disputed','resubmission_required','rejected'].map(status=><button className={status==='disputed'?'quiet':''} key={status} disabled={!valid} onClick={()=>act('receipts/'+r.id+'/review',{status,reason})}>{status==='approved'?'Approve receipt':status==='disputed'?'Dispute receipt':status==='rejected'?'Reject receipt':'Request resubmission'}</button>)}</>:<p>{r.review_reason}</p>}</>;

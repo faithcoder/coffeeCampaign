@@ -18,7 +18,7 @@ final class InvoiceIntake
     {
     }
 
-    public function validate(string $raw, string $secret): array
+    public function validate(string $raw, string $secret, bool $paid = false): array
     {
         try {
             $body = json_decode($raw, true, 16, JSON_THROW_ON_ERROR);
@@ -31,7 +31,14 @@ final class InvoiceIntake
         if (is_string($body['phone'])) {
             $body['phone'] = str_replace([' ','-'], '', $body['phone']);
         }
-        $data = validator($body, [
+        $payment = $paid ? [
+            'customerId' => ['sometimes','string','regex:/^[A-Za-z0-9_.:-]{1,128}$/D'],
+            'amountMinor' => 'required|integer:strict|between:1,999999999999',
+            'currency' => 'required|string|in:USD',
+            'paymentStatus' => 'required|string|in:paid',
+            'paidAt' => 'required|string|date_format:Y-m-d\TH:i:s\Z',
+        ] : [];
+        $data = validator($body, $payment + [
             'invoiceNumber' => ['required','string',self::NUMBER],
             'email' => ['required','string','email:filter','max:254','regex:/^[\x21-\x7e]+$/D'],
             'phone' => ['required','string','regex:/^(?:\+88)?01[0-9]{9}$/D'],
@@ -44,6 +51,15 @@ final class InvoiceIntake
         if (!hash_equals($expected, $data['validatedCode'])) {
             Access::reject(401, 'invalid_code', 'Invalid signature.');
         }
+        if ($paid) {
+            if (CarbonImmutable::parse($data['paidAt'])->timestamp > time() + 300) {
+                Access::reject(422, 'invalid_fields', 'Payment time is in the future.');
+            }
+            $attributes = $data;
+            unset($attributes['validatedCode']);
+            ksort($attributes);
+            $data['fingerprint'] = hash('sha256', json_encode($attributes, JSON_THROW_ON_ERROR));
+        }
         return $data;
     }
 
@@ -54,16 +70,26 @@ final class InvoiceIntake
             $number = $data['invoiceNumber'];
             $email = strtolower($data['email']);
             $review = config('campaign.review') !== false;
+            $paid = isset($data['amountMinor']);
+            $campaign = $paid ? \App\Models\Campaign::issuing()->where('auto_slot', 1)->lockForUpdate()->first() : null;
+            $below = $campaign && $data['amountMinor'] <= $campaign->minimum_usd_cents;
             DB::statement(
                 "INSERT INTO invoice_requests
-                (id,invoice_number,signed_email,email_key,phone_unverified,customer_name,reason,eligibility)
-                VALUES (?,?,?,?,?,?,?,'upstream_attested') ON DUPLICATE KEY UPDATE id=id",
+                (id,invoice_number,signed_email,email_key,phone_unverified,customer_name,reason,eligibility,
+                 upmind_customer_id,paid_usd_cents,payment_fingerprint,upmind_callback_target,state)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE id=id",
                 [$id,$number,$data['email'],$email,$data['phone'],$data['customerName'] ?? '',
-                    $review ? 'staff_review' : 'no_auto_campaign']
+                    $below ? 'below_threshold' : ($review ? 'staff_review' : 'no_auto_campaign'),
+                    $paid ? 'local_verified' : 'upstream_attested', $data['customerId'] ?? null,
+                    $data['amountMinor'] ?? null, $data['fingerprint'] ?? null, $paid ? Upmind::target() : null,
+                    $below ? 'rejected' : 'pending_review']
             );
             $invoice = DB::table('invoice_requests')->where('invoice_number', $number)->lockForUpdate()->first();
             if ($invoice->email_key !== $email) {
                 Access::reject(409, 'invoice_used', 'Invoice is associated with another account.');
+            }
+            if ($invoice->payment_fingerprint !== ($data['fingerprint'] ?? null)) {
+                Access::reject(409, 'invoice_changed', 'Invoice details differ from the first request.');
             }
             if ($invoice->state === 'rejected') {
                 return [200, ['status' => 'rejected','invoiceNumber' => $number]];
@@ -102,7 +128,7 @@ final class InvoiceIntake
             Access::audit($actor, 'request.'.$decision, $id, ['reason' => $reason]);
         }, 3);
         $message = config('campaign.email_owner') === 'app'
-            ? 'Voucher issued. Email queued for the Test Inbox.'
+            ? 'Voucher issued. Voucher email queued.'
             : 'Arrange Upmind replay so it sends the ready email once.';
         return ['status' => $decision,'message' => $decision === 'reject' ? 'Request rejected.' : $message];
     }

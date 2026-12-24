@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { createHmac, randomUUID } from 'node:crypto';
 import { verifyPin } from '../server/security.js';
 import { rows } from '../server/sql.js';
-import { actor, db, expectHttp, intake, reviewPort, second, send, signed } from './laravel-fixtures.js';
+import { actor, db, expectHttp, first, reviewPort, second, send, signed } from './laravel-fixtures.js';
 
 try {
   const admin = await actor('admin', true);
@@ -40,13 +40,53 @@ try {
   await expectHttp(409, business, cashier, rename);
   await db.execute('UPDATE outlets SET phone=?,phone_verified=1 WHERE id=?', ['+8801700000001', outletId]);
 
-  const payload = signed(customer.email);
-  await expectHttp(201, intake, undefined, payload);
+  const payload = { ...signed(customer.email),customerId:'000123',amountMinor:1501,currency:'USD',
+    paymentStatus:'paid',paidAt:new Date().toISOString().slice(0,19)+'Z' };
+  const call = (value?:object, stamp=Math.floor(Date.now()/1000), tamper=false, port=first) => {
+    const path='/api/integrations/upmind/v2/'+(value?'vouchers':'rule');
+    const method=value?'POST':'GET', body=value?JSON.stringify(value):'';
+    const signature=createHmac('sha256',process.env.UPMIND_SIGNING_SECRET!).update([stamp,method,path,body].join('\n')).digest('hex');
+    return fetch('http://127.0.0.1:'+port+path,{method, headers:{'Content-Type':'application/json',
+      'X-Upmind-Timestamp':String(stamp),'X-Upmind-Signature':signature},
+      body:value?(tamper?body.replace('1501','1502')+' ':body):undefined});
+  };
+  assert.equal((await (await call()).json()).minimumMinor,1500);
+  await db.execute('UPDATE campaigns SET minimum_usd_cents=999 WHERE auto_slot=1');
+  assert.equal((await (await call()).json()).minimumMinor,999);
+  assert.equal((await call({...payload,...signed(customer.email),amountMinor:1000})).status,201);
+  await db.execute('UPDATE campaigns SET minimum_usd_cents=2500 WHERE auto_slot=1');
+  assert.equal((await (await call({...payload,...signed(customer.email),amountMinor:2000})).json()).status,'rejected');
+  await db.execute('UPDATE campaigns SET minimum_usd_cents=1500 WHERE auto_slot=1');
+  assert.equal((await call(payload,1234567890)).status,401);
+  assert.equal((await call(payload,undefined,true)).status,401);
+  assert.equal((await call({...payload,validatedCode:'0'.repeat(64)})).status,401);
+  assert.equal((await call({...payload,paymentStatus:'unpaid'})).status,422);
+  assert.equal((await call({...payload,currency:'BDT'})).status,422);
+  const equal={...payload,...signed(customer.email),amountMinor:1500};
+  assert.equal((await (await call(equal)).json()).status,'rejected');
+  const issued=await Promise.all([call(payload),call(payload,undefined,false,second)]);
+  assert.deepEqual(issued.map(r=>r.status).sort(),[200,201]);
+  assert.equal((await call({...payload,customerId:'000124'})).status,409);
+  const list=await (await expectHttp(200,'/admin/list/requests?page=1&q=000123',admin)).json();
+  assert(list.items.some((r:any)=>r.invoice_number===payload.invoiceNumber&&r.upmind_customer_id==='000123'));
+  const {challengeId}=await (await expectHttp(200,'/auth/request',undefined,{email:customer.email})).json();
+  const [otp]=await rows(db,'SELECT payload FROM delivery_outbox WHERE delivery_key=?',['otp:'+challengeId]);
+  const login=await expectHttp(200,'/auth/verify',undefined,{challengeId,code:otp.payload.code});
+  customer.token=login.headers.get('set-cookie')!.split(';')[0].split('=')[1];
+  customer.csrf=(await login.json()).csrf;
   const [voucher] = await rows(
     db,
     'SELECT v.id FROM vouchers v JOIN invoice_requests i ON i.id=v.request_id WHERE i.invoice_number=?',
     [payload.invoiceNumber],
   );
+  const resend='/admin/vouchers/'+voucher.id+'/resend';
+  const resendData={channel:'email',reason:'Customer requested',requestId:randomUUID()};
+  await expectHttp(403,resend,customer,resendData);
+  await expectHttp(200,resend,admin,resendData);
+  await expectHttp(200,resend,admin,resendData);
+  await expectHttp(200,resend,admin,{...resendData,channel:'sms',requestId:randomUUID()});
+  assert.equal((await rows(db,"SELECT id FROM delivery_outbox WHERE delivery_key LIKE ?",['reissue:%:'+voucher.id+':%'])).length,2);
+  assert.equal((await rows(db,"SELECT id FROM delivery_outbox WHERE delivery_key=?",['voucher-ready:'+voucher.id])).length,1);
   const request = { voucherId: voucher.id, outletId, bill: '400', acknowledged: true };
   await expectHttp(409, '/intents', customer, request);
   await expectHttp(200, `/admin/partner-outlets/${outletId}/publish`, admin, {});
@@ -95,6 +135,7 @@ try {
     `redemption:${result.id}`,
   ]);
   assert.equal(events.length, 2);
+  await expectHttp(409,resend,admin,{...resendData,requestId:randomUUID()});
   await expectHttp(200, '/admin/partner-memberships/remove', admin, membership);
   await expectHttp(401, '/partner/pending', cashier);
   await expectHttp(200, `${directory}/directory`, admin, { action: 'remove' });

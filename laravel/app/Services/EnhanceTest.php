@@ -16,6 +16,7 @@ final class EnhanceTest
 
     public function check(): void
     {
+        Campaigns\Upmind::validateConfig();
         $db = CampaignSchema::connection();
         $root = realpath((string)config('filesystems.disks.local.root'));
         $release = realpath(base_path('..'));

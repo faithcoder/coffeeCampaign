@@ -30,7 +30,7 @@ final class InitializeTest extends Command
             }
             try {
                 $files = glob(base_path('../migrations/*.sql'));
-                if (!$files || count($files) !== 56 || DB::select('SHOW TABLES')) {
+                if (!$files || count($files) !== 57 || DB::select('SHOW TABLES')) {
                     $this->error('Require the complete SQL set and an empty Test database.');
                     return self::FAILURE;
                 }

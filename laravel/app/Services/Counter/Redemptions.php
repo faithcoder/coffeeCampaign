@@ -42,7 +42,7 @@ final class Redemptions
     private function voucher(string $id): object
     {
         return DB::table('vouchers as v')->join('invoice_requests as r', 'r.id', '=', 'v.request_id')
-            ->where('v.id', $id)->lockForUpdate()->first(['v.*','r.invoice_number','r.phone_unverified','r.signed_email'])
+            ->where('v.id', $id)->lockForUpdate()->first(['v.*','r.invoice_number','r.phone_unverified','r.signed_email','r.upmind_callback_target','r.paid_usd_cents'])
             ?? Access::reject(409, 'unavailable', 'Voucher unavailable.');
     }
 

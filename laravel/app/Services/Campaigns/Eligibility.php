@@ -22,7 +22,7 @@ final class Eligibility
         if ($paid === false || ($minor !== null && $minor <= 0)) {
             return 'ineligible';
         }
-        if ($paid === null || $minor === null || $minimum < self::ATTESTED_MINIMUM) {
+        if ($paid === null || $minor === null || $minimum < 0) {
             return 'review';
         }
         if ($currency === 'USD') {

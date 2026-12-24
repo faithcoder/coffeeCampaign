@@ -28,7 +28,7 @@ final class CampaignController
             'name' => 'required|string|max:120', 'description' => 'nullable|string|max:1000',
             'offer' => 'required|string|max:255', 'terms' => 'required|string|max:10000',
             'facePoisha' => 'required|integer:strict|between:1,100000000',
-            'minimumUsdCents' => 'sometimes|integer:strict|between:1500,100000000',
+            'minimumUsdCents' => 'sometimes|integer:strict|between:0,100000000',
             'percentBps' => 'nullable|integer:strict|between:1,10000',
             'validityDays' => 'required|integer:strict|between:1,365',
             'startsAt' => $date, 'endsAt' => $date, 'state' => ['required', Rule::in(Campaign::STATES)],

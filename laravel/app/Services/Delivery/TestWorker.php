@@ -133,7 +133,12 @@ final class TestWorker
         } elseif ($job->attempts <= ($payload['testFailures'] ?? 0)) {
             $this->finish($job, 500);
         } elseif ($job->kind === 'upmind') {
-            $this->finish($job, $this->simulateEvent($payload, $job->attempts));
+            if (isset($payload['_destination'])) {
+                $status = \App\Services\Campaigns\Upmind::deliver($payload);
+                $this->finish($job, $status ?: null, false, $status ? 'Webhook HTTP '.$status : 'Webhook unavailable or destination changed.');
+            } else {
+                $this->finish($job, $this->simulateEvent($payload, $job->attempts));
+            }
         } else {
             DB::table('message_inbox')->upsert([[
                 'delivery_key' => $job->delivery_key, 'kind' => $job->kind, 'payload' => $job->payload,
@@ -160,7 +165,7 @@ final class TestWorker
         }
         $invoice = $payload['invoiceNumber'] ?? '';
         $email = DB::table('invoice_requests')->where('invoice_number', $invoice)->value('signed_email');
-        if (!$email || !hash_equals(hash_hmac('sha256', $invoice.':'.$email, config('campaign.signing')), $payload['validatedCode'] ?? '')) {
+        if (!$email || !hash_equals(hash_hmac('sha256', $invoice.':'.$email, (string)config('campaign.upmind_key')), $payload['validatedCode'] ?? '')) {
             return 401;
         }
         $reference = $payload['redemption']['reference'] ?? null;
