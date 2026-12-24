@@ -12,10 +12,19 @@ if (( $# )); then
 fi
 [[ -f "$shared/.env" && ! -L "$shared/.env" && -d "$shared/private" && ! -L "$shared/private" ]] ||
     die 'Prepare ~/campaign-shared/.env and private/ first. See docs/enhance-github.md.'
+# Enhance can recreate deploys/<sha> before invoking this script. In that case
+# current already points to a source-only checkout, with no PHP runtime left.
+if [[ -e "$HOME/deploys/current" && . -ef "$HOME/deploys/current" ]]; then
+    [[ $# == 0 ]] || die 'Never run a database upgrade or initialization on the active release.'
+    head=$(git rev-parse --verify HEAD)
+    [[ "$(pwd -P)" == "$(realpath "$HOME/deploys")/$head" &&
+       ! -e laravel/vendor && ! -L laravel/vendor &&
+       ! -e dist/web && ! -L dist/web ]] ||
+        die 'Active release has existing build files or an unexpected path. Deploy a new commit.'
+    echo 'Recovering a recreated source-only Enhance checkout. No migration requested.'
+fi
 [[ ! -e laravel/.env && ! -L laravel/.env && ! -e laravel/bootstrap/cache/config.php ]] ||
     die 'Use a fresh deployment checkout without an existing Laravel environment or config cache.'
-[[ ! -e "$HOME/deploys/current" || ! . -ef "$HOME/deploys/current" ]] ||
-    die 'Refusing to rebuild the active release.'
 for tool in php composer node npm; do
     command -v "$tool" >/dev/null || die "Missing build tool: $tool"
 done
