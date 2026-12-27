@@ -39,6 +39,24 @@ try {
     await queues.waitFor();
   }
   const nav = page.getByRole('navigation', { name: 'Administration' });
+  await nav.getByRole('button', { name: /Requests/ }).click();
+  await page.getByLabel('Search requests').fill('SYNC-REVIEW-');
+  await expect(page.getByLabel(/Select invoice SYNC-REVIEW-/)).toHaveCount(2);
+  await page.getByLabel('Select invoice SYNC-REVIEW-101').check();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.getByLabel(/Select pending on this page/).check();
+  await page.setViewportSize({width:375,height:812});
+  await page.getByRole('button',{name:'Approve selected (2)'}).click();
+  const confirm=page.getByRole('button',{name:'Confirm approval (2)'});
+  await expect(confirm).toBeDisabled();
+  await page.getByLabel('Decision reason').fill('Reviewed both invoices');
+  await page.getByLabel(/I checked eligibility/).check();
+  await expect(confirm).toBeEnabled();
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));
+  await confirm.click();
+  await expect(page.getByText('2 requests approved. Vouchers issued.')).toBeVisible();
+  await expect(page.getByLabel(/Select invoice SYNC-REVIEW-/)).toHaveCount(0);
+  await page.setViewportSize({width:1440,height:960});
   await nav.getByRole('button', { name: 'Settings' }).click();
   const directory=page.getByLabel('Search administrators');
   await directory.fill(email);

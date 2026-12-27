@@ -15,7 +15,7 @@ use Illuminate\Support\Str;
 final class VoucherIssuer
 {
     // Called inside the transaction holding the invoice row lock.
-    public function issue(object $invoice, ?string $campaignId = null): ?object
+    public function issue(object $invoice, ?string $campaignId = null, bool $confirmedSync = false): ?object
     {
         $query = Campaign::issuing();
         $campaign = ($campaignId ? $query->whereKey($campaignId) : $query->where('auto_slot', 1))
@@ -23,7 +23,13 @@ final class VoucherIssuer
         if (!$campaign) {
             return null;
         }
-        if (isset($invoice->paid_usd_cents)) {
+        if ($confirmedSync) {
+            if ($invoice->state !== 'pending_review' || $invoice->eligibility !== 'review' || $invoice->reason !== 'customer_sync'
+                || isset($invoice->paid_usd_cents) || $campaignId || config('campaign.email_owner') !== 'app'
+                || config('campaign.mail_suppressed') !== true) {
+                return null;
+            }
+        } elseif (isset($invoice->paid_usd_cents)) {
             if (config('campaign.email_owner') !== 'app' || config('campaign.mail_suppressed') !== true) {
                 Access::reject(409, 'sender', 'Confirm application-only voucher email ownership first.');
             }
@@ -55,7 +61,7 @@ final class VoucherIssuer
             'offer' => $campaign->offer, 'terms' => $campaign->terms, 'terms_version' => $campaign->terms_version,
             'face_poisha' => $campaign->face_poisha, 'percent_bps' => $campaign->percent_bps,
             'minimum_usd_cents' => $campaign->minimum_usd_cents, 'expires_at' => $expiry,
-            'source' => $campaignId ? 'manual' : 'upmind',
+            'source' => ($campaignId || $confirmedSync) ? 'manual' : 'upmind',
         ]);
         DB::table('voucher_outlets')->insert($branches->map(fn ($branch) => [
             'voucher_id' => $id,'outlet_id' => $branch,

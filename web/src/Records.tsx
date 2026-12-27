@@ -26,7 +26,7 @@ function cells(page:string,r:Row){
   case 'Campaigns':return [<>{r.name}<small>{r.offer}</small></>,(r.percent_bps?r.percent_bps/100+'% ≤ ':'')+money(r.face_poisha),r.validity_days+' days',<Status value={r.state}/>];
   case 'Customers':return [r.name,r.email,r.phone||'—',r.vouchers,date(r.created_at)];
   case 'Partners':return [r.name,r.branches,r.active,date(r.created_at)];
-  case 'Requests':return [<>{r.invoice_number}{r.upmind_customer_id&&<small>Upmind ID · {r.upmind_customer_id}</small>}</>,r.customer_name||r.email_key,date(r.created_at),<Status value={r.state}/>];
+  case 'Requests':return [<>{r.invoice_number}{r.upmind_customer_id&&<small>Upmind ID · {r.upmind_customer_id}</small>}</>,<>{r.customer_name||r.email_key}{r.reason==='customer_sync'&&<small>Verify eligibility in Upmind</small>}</>,date(r.created_at),<Status value={r.state}/>];
   case 'Receipts':return [<>{r.partner}<small>{r.branch} · {r.reference.slice(-8)}</small></>,money(+r.bill_bdt*100),money(+r.discount_bdt*100),<Status value={r.status}/>];
   case 'Payouts':return [<>{r.partner}<small>Batch {r.id.slice(0,8)}</small></>,money(+r.allocated_bdt*100),date(r.created_at),<Status value={r.state}/>];
   default:return [clean(r.action),r.actor||'System',date(r.created_at,true),r.entity_id.slice(0,8)];
@@ -44,6 +44,9 @@ export function Records({page,api,create,changed}:{page:string,api:Api,create:bo
  const [newPartner,setNewPartner]=useState('');
  const [editing,setEditing]=useState<string|null|undefined>(create?null:undefined);
  const [open,setOpen]=useState(''),[reason,setReason]=useState(''),[q,setQ]=useState(''),[status,setStatus]=useState(''),[num,setNum]=useState(1);
+ const [batch,setBatch]=useState(false),[verified,verify]=useState(false);
+ const pending=data.filter(row=>row.state==='pending_review');
+ const picked=pending.filter(row=>selected.includes(row.id));
  const [revision,setRevision]=useState(0);
  const [issued,setIssued]=useState<{code:string;email:string;phone:string;invoice:string;expires:string;emailDelivery:string;delivery:string}>();
  const [copied,setCopied]=useState('');
@@ -62,6 +65,7 @@ export function Records({page,api,create,changed}:{page:string,api:Api,create:bo
  function load(){setRevision(n=>n+1)}
  useEffect(()=>{
   let active=true;
+  if(page==='Requests'){setSelected([]);setBatch(false);verify(false)}
   setLoading(true);
   const timer=setTimeout(()=>{
    api('/admin/list/'+page.toLowerCase()+'?'+new URLSearchParams({q,status,page:String(num)}))
@@ -74,13 +78,13 @@ export function Records({page,api,create,changed}:{page:string,api:Api,create:bo
  useEffect(()=>{
   if(page==='Payouts'||page==='Partners')api('/admin/payout-eligible').then(setEligible).catch(e=>setError(e.message));
  },[page,api,revision]);
- function toggle(id:string){setReason('');setOpen(id);setError('');setNote('')}
+ function toggle(id:string){verify(false);setReason('');setOpen(id);setError('');setNote('')}
  async function act(path:string,body:unknown){
   if(busy)return;
   setBusy(true);setError('');
   try{
    const result=await api('/admin/'+path,body);
-   setReason('');setSelected([]);setNote(result.message??'Changes saved.');
+   setBatch(false);verify(false);setReason('');setSelected([]);setNote(result.message??'Changes saved.');
    if(path==='vouchers'){setGrant(false);setNum(1);setQ('');setStatus('')}
    if(path==='payouts'&&page==='Partners'){setReserve(false);setPartnerId('');setNote('Batch reserved. Open Payouts to approve it.')}
    else if(path==='payouts'){setReserve(false);setOpen(result.id);setNum(1);setQ('');setStatus('')}
@@ -97,6 +101,7 @@ export function Records({page,api,create,changed}:{page:string,api:Api,create:bo
  const chosen=eligible.filter(r=>selected.includes(r.id));
  const total=(key:string)=>(chosen.reduce((s,r)=>s+Number(r[key]),0)/100).toFixed(2);
  const valid=!busy&&reason.trim().length>=3;
+ const confirmEligibility=<label className="check"><input type="checkbox" checked={verified} onChange={e=>verify(e.target.checked)}/>I checked eligibility in Upmind for each invoice and authorize voucher issuance.</label>;
  const why=<label>Decision reason<input value={reason} maxLength={255} onChange={e=>setReason(e.target.value)} placeholder="Explain this action"/></label>;
  function details(r:Row){
   switch(page){
@@ -116,7 +121,11 @@ export function Records({page,api,create,changed}:{page:string,api:Api,create:bo
    case 'Campaigns':return <><p>{date(r.starts_at)} – {date(r.ends_at)}</p>
     <button onClick={()=>{setOpen('');setEditing(r.id);window.scrollTo(0,0)}}>Edit campaign</button>
     {['active','paused','ended'].filter(s=>s!==r.state).map(s=><button className="quiet" key={s} disabled={busy} onClick={()=>act('campaigns/'+r.id+'/state',{state:s})}>{s==='active'?'Activate':s==='paused'?'Pause':'End campaign'}</button>)}</>;
-   case 'Requests':return <><Facts items={[['Upmind customer ID',r.upmind_customer_id??'—'],['Payment',r.paid_usd_cents!=null?'USD '+(r.paid_usd_cents/100).toFixed(2):'—']]}/><p>{r.email_key} · {r.reason&&clean(r.reason)}</p>{r.state==='pending_review'&&<>{why}{['approve','reject'].map(decision=><button key={decision} disabled={!valid} onClick={()=>act('requests/'+r.id+'/decision',{decision,reason})}>{clean(decision)}</button>)}</>}</>;
+   case 'Requests':return <><Facts items={[['Upmind customer ID',r.upmind_customer_id??'—'],['Payment',r.paid_usd_cents!=null?'USD '+(r.paid_usd_cents/100).toFixed(2):'—']]}/><p>{r.email_key}</p>{r.state==='pending_review'?<>
+    {r.reason==='customer_sync'&&<><p>The sender is verified. Payment has not been verified. Approval issues a voucher and queues an email.</p>{confirmEligibility}</>}
+    {why}<button disabled={!valid||(r.reason==='customer_sync'&&!verified)} onClick={()=>act('requests/'+r.id+'/decision',{decision:'approve',reason,confirmed:verified})}>Approve</button>
+    <button className="quiet" disabled={!valid} onClick={()=>act('requests/'+r.id+'/decision',{decision:'reject',reason})}>Reject</button>
+   </>:r.reason&&<p>{r.reason}</p>}</>;
    case 'Receipts':return <><p>{r.reference} · {date(r.created_at,true)} · Voucher {money(r.face_bdt*100)} · Customer paid {money(r.customer_paid_bdt*100)}</p>
     <a target="_blank" rel="noreferrer" href={'/api/admin/receipts/'+r.id+'/image'}>View private receipt</a>
     {r.status==='submitted'?<>{why}{['approved','disputed','resubmission_required','rejected'].map(status=><button className={status==='disputed'?'quiet':''} key={status} disabled={!valid} onClick={()=>act('receipts/'+r.id+'/review',{status,reason})}>{status==='approved'?'Approve receipt':status==='disputed'?'Dispute receipt':status==='rejected'?'Reject receipt':'Request resubmission'}</button>)}</>:<p>{r.review_reason}</p>}</>;
@@ -215,7 +224,7 @@ export function Records({page,api,create,changed}:{page:string,api:Api,create:bo
   <button disabled={busy||!chosen.length||chosen.length>200} onClick={()=>act('payouts',{partnerId:chosen[0].partner_id,redemptionIds:selected})}>Reserve selected rows</button>
  </Modal>}
  {!active&&note&&<p className="successNote" role="status">{note}</p>}
- {!active&&!reserve&&!grant&&!adding&&error&&<p className="error" role="alert">{error}</p>}
+ {!active&&!batch&&!reserve&&!grant&&!adding&&error&&<p className="error" role="alert">{error}</p>}
  {profileId?<PartnerProfile key={profileId} id={profileId} api={api}
   payout={()=>{setPartnerId(profileId);setSelected([]);setReserve(true)}}
   changed={()=>{load();changed()}} removed={()=>{location.hash='partners';load();changed()}}/>:<div className="panel">
@@ -228,8 +237,27 @@ export function Records({page,api,create,changed}:{page:string,api:Api,create:bo
    {page==='Partners'&&<button onClick={()=>setSetup(true)}><Plus/>Add partner</button>}
    {page==='Campaigns'&&<button onClick={()=>setEditing(null)}><Plus/>Create campaign</button>}
   </div>
+  {page==='Requests'&&!loading&&pending.length>0&&<div className="tableTools reviewTools">
+   <label className="check"><input type="checkbox" checked={picked.length===pending.length} onChange={e=>setSelected(e.target.checked?pending.map(r=>r.id):[])}/>Select pending on this page ({pending.length})</label>
+   <button className="quiet" disabled={busy} onClick={()=>{load();changed()}}>Refresh</button>
+   <button disabled={busy||!picked.length} onClick={()=>{toggle('');setBatch(true)}}>Approve selected ({picked.length})</button>
+  </div>}
+  {batch&&<Modal title="Review selected requests" busy={busy} close={()=>setBatch(false)}>
+   <p>Approve {picked.length} requests using the active automatic campaign. Each approval issues one voucher and may send a real email. If any request fails, none will be approved.</p>
+   <div className="reviewList">{picked.map(r=><div key={r.id}><strong>{r.invoice_number}</strong><span>{r.email_key}</span><small>{r.paid_usd_cents!=null?'USD '+(r.paid_usd_cents/100).toFixed(2):'Check payment in Upmind'}</small></div>)}</div>
+   {why}{confirmEligibility}
+   {error&&<p className="error" role="alert">{error}</p>}
+   <button disabled={!valid||!verified||!picked.length} onClick={()=>act('requests/approve',{ids:picked.map(r=>r.id),reason,confirmed:true})}>Confirm approval ({picked.length})</button>
+  </Modal>}
   <AdminTable title={page} rows={loading?[]:data} columns={columns[page].map(label=>({label,right:['Bill','Discount','Allocated','Value','Vouchers','Branches','Active branches'].includes(label)}))}
-    loading={loading} cells={r=>cells(page,r)} action={page==="Partners"?"Open partner":"View details"} select={r=>{if(page==="Partners")location.hash="partners/"+r.id;else toggle(r.id)}}/>
+    loading={loading} cells={r=>{
+     const values=cells(page,r);
+     if(page==='Requests'&&r.state==='pending_review')values[0]=<div className="reviewInvoice">
+      <label className="check" onClick={e=>e.stopPropagation()}><input type="checkbox" aria-label={'Select invoice '+r.invoice_number} checked={selected.includes(r.id)} onChange={e=>setSelected(e.target.checked?[...selected,r.id]:selected.filter(id=>id!==r.id))}/></label>
+      <span>{values[0]}</span>
+     </div>;
+     return values;
+    }} action={page==="Partners"?"Open partner":"View details"} select={r=>{if(page==="Partners")location.hash="partners/"+r.id;else toggle(r.id)}}/>
   <Pager page={num} size={10} total={count} onPage={setNum}/>
   {active&&<Modal title={({'Vouchers':'Voucher','Campaigns':'Campaign','Requests':'Request','Customers':'Customer','Partners':'Partner','Receipts':'Receipt','Payouts':'Payout','Audit':'Audit event'} as Record<string,string>)[page]+' details'}
    close={()=>toggle('')} busy={busy}>

@@ -42,10 +42,17 @@ final class UnsignedInbox
             $data['authenticated'] = true;
         }
         ksort($data);
+        if ($signed && !empty($data['invoiceNumber'])) {
+            \Illuminate\Support\Facades\DB::transaction(function () use ($data) {
+                app(SyncRequests::class)->enqueue($data);
+                $this->records($data);
+            }, 3);
+            return;
+        }
         $this->records($data);
     }
 
-    // One bounded, encrypted snapshot outside the web root. Never feed this into InvoiceIntake.
+    // The temporary inbox is separate from the persistent manual review queue.
     public function records(?array $submission = null): array
     {
         $path = Storage::disk('local')->path('unsigned-inbox.enc');

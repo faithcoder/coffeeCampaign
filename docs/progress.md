@@ -396,3 +396,9 @@ Local checks passed with npm run build, 90 PHPUnit tests, Pint and npm run test:
 Added signed customer_sync on the existing v2 voucher POST URL. The super admin can distinguish signed records from public submissions. The signed body selects collection without requiring a payment or triggering issuance. Existing unsigned intake remains controlled by its own flag. Updated the private PDF to v2.2 and verified the private Node.js sender against the Laravel authenticator offline with a temporary key.
 
 PHPUnit passed 90 tests with 199 assertions. Pint, npm run build and npm run test:mariadb passed, including changed and expired signatures, customer sync, invoice issuance, 32 Node tests, 18 database tests, browser workflows and the restore check. No customer data was transmitted. Sender confirmation and private key handoff remain external steps.
+
+## Signed customer requests and bulk approval
+
+Added SyncRequests, signed inbox ingestion and scheduled recovery of retained signed invoice records. Pending reviews are counted by the existing admin dashboard. Invoice identity conflicts, repeats and completed decisions cannot create duplicate approvals. Signed paid data can still update a pending customer sync. Added page selection, mobile confirmation, per-request audit reasons and one transaction for up to ten approvals. Manual sync approval requires an administrator to verify eligibility. No customer messages are queued during import. See docs/upmind-enhance.md for activation and pause instructions.
+
+Passed npm run build, Pint, PHPUnit (90 tests and 199 assertions), npm run test:mariadb with disposable fixtures, two historical imports, conflict, role, rollback, repeated approval, payment threshold and Chromium bulk review at 375 pixels. The 57-migration restore passed. No hosted invoices were approved. Verify the first scheduled import in the Enhance worker log after deployment.

@@ -51,6 +51,7 @@ Route::middleware(CampaignTest::class)->group(function (): void {
     });
 
     Route::prefix('admin')->middleware(CampaignAccess::class.':issue')->group(function (): void {
+        Route::post('/requests/approve', [InvoiceController::class,'approveBatch']);
         Route::post('/customers', [ManualVoucherController::class,'customer']);
         Route::post('/vouchers', [ManualVoucherController::class,'grant']);
         Route::post('/vouchers/{id}/resend', [InvoiceController::class, 'resend'])->whereUuid('id');

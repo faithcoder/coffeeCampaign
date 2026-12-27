@@ -58,6 +58,36 @@ try {
   const syncResult=await call(sync);
   assert.equal(syncResult.status,202);
   assert.deepEqual(await syncResult.json(),{status:'received'});
+  const syncNumbers=[randomUUID(),randomUUID()];
+  for(const invoiceNumber of syncNumbers){
+    const record={...sync,invoiceNumber};
+    assert.equal((await call(record)).status,202);
+    assert.equal((await call(record)).status,202);
+    assert.equal((await call({...record,email:admin.email})).status,409);
+  }
+  const synced=await rows(db,"SELECT * FROM invoice_requests WHERE upmind_customer_id='C-0912' ORDER BY id");
+  assert.equal(synced.length,2);
+  assert(synced.every(r=>r.reason==='customer_sync'&&r.state==='pending_review'&&r.paid_usd_cents===null));
+  const ids= synced.map(r=>r.id);
+  const batch='/admin/requests/approve', approval={ids,confirmed:true,reason:'Eligibility verified in Upmind'};
+  await expectHttp(409,'/admin/requests/'+ids[0]+'/decision',admin,{decision:'approve',reason:approval.reason});
+  await expectHttp(403,batch,cashier,approval);
+  await expectHttp(422,batch,admin,{...approval,ids:[ids[0],ids[0]]});
+  await expectHttp(422,batch,admin,{...approval,confirmed:false});
+  await expectHttp(409,batch,admin,{...approval,ids:[ids[0],'ffffffff-ffff-4fff-8fff-ffffffffffff']});
+  assert.equal((await rows(db,'SELECT * FROM vouchers WHERE request_id=?',[ids[0]])).length,0);
+  await expectHttp(200,batch,admin,approval);
+  await expectHttp(409,batch,admin,approval);
+  assert.equal((await rows(db,"SELECT * FROM vouchers WHERE request_id IN (?,?)",ids)).length,2);
+  assert.equal((await rows(db,"SELECT * FROM audit_events WHERE action='request.approve' AND entity_id IN (?,?)",ids)).length,2);
+  // Recreate two pre-upgrade inbox-only records in the isolated drill.
+  for(const invoiceNumber of ['SYNC-REVIEW-101','SYNC-REVIEW-102']){
+    assert.equal((await call({...sync,invoiceNumber})).status,202);
+    await db.execute("DELETE FROM invoice_requests WHERE invoice_number=? AND reason='customer_sync'",[invoiceNumber]);
+  }
+  const upgrade={...payload,...signed(customer.email),customerId:'sync-upgrade',amountMinor:1};
+  assert.equal((await call({...sync,invoiceNumber:upgrade.invoiceNumber,customerId:upgrade.customerId})).status,202);
+  assert.equal((await (await call(upgrade)).json()).status,'rejected');
   await db.execute('UPDATE campaigns SET minimum_usd_cents=999 WHERE auto_slot=1');
   assert.equal((await call({...payload,...signed(customer.email),amountMinor:1000})).status,201);
   await db.execute('UPDATE campaigns SET minimum_usd_cents=2500 WHERE auto_slot=1');

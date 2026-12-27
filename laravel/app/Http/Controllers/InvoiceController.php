@@ -80,8 +80,31 @@ final class InvoiceController
 
     public function decide(Request $request, InvoiceIntake $intake, string $id): JsonResponse
     {
-        $data = $request->validate(['decision' => 'required|in:approve,reject','reason' => 'required|string|min:3|max:255']);
-        return response()->json($intake->decide($request->user()->id, $id, $data['decision'], $data['reason']));
+        $data = $request->validate(['decision' => 'required|in:approve,reject','reason' => 'required|string|min:3|max:255',
+            'confirmed' => 'sometimes|boolean:strict']);
+        $user = $request->user();
+        $verified = $user->staffAccess && $user->recent && ($data['confirmed'] ?? false);
+        return response()->json($intake->decide($user->id, $id, $data['decision'], $data['reason'], $verified));
+    }
+
+    public function approveBatch(Request $request, InvoiceIntake $intake): JsonResponse
+    {
+        $user = $request->user();
+        if (!$user->staffAccess) {
+            Access::reject(403, 'staff_only', 'Sign in with an administrator password.');
+        }
+        $data = $request->validate([
+            'ids' => 'required|array|list|min:1|max:10', 'ids.*' => 'required|uuid|distinct:ignore_case',
+            'reason' => 'required|string|min:3|max:255', 'confirmed' => 'required|boolean:strict|accepted',
+        ]);
+        $ids = $data['ids'];
+        sort($ids, SORT_STRING);
+        DB::transaction(function () use ($ids, $user, $intake, $data) {
+            foreach ($ids as $id) {
+                $intake->decide($user->id, $id, 'approve', $data['reason'], true);
+            }
+        }, 3);
+        return response()->json(['message' => count($ids).' requests approved. Vouchers issued.']);
     }
 
     private function submit(Request $request, UnsignedInbox $inbox, bool $signed = false): JsonResponse

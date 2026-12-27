@@ -88,6 +88,21 @@ final class InvoiceIntake
             if ($invoice->email_key !== $email) {
                 Access::reject(409, 'invoice_used', 'Invoice is associated with another account.');
             }
+            // A later authenticated payment can supply the missing evidence, without reopening a decision.
+            if ($paid && $invoice->eligibility === 'review' && $invoice->reason === 'customer_sync'
+                && $invoice->state === 'pending_review') {
+                if ($invoice->upmind_customer_id !== null && isset($data['customerId']) && $invoice->upmind_customer_id !== $data['customerId']) {
+                    Access::reject(409, 'invoice_conflict', 'The invoice belongs to another customer.');
+                }
+                DB::table('invoice_requests')->where('id', $invoice->id)->update([
+                    'signed_email' => $data['email'], 'phone_unverified' => $data['phone'],
+                    'paid_usd_cents' => $data['amountMinor'], 'payment_fingerprint' => $data['fingerprint'],
+                    'upmind_customer_id' => $data['customerId'] ?? $invoice->upmind_customer_id,
+                    'upmind_callback_target' => Upmind::target(), 'eligibility' => 'local_verified',
+                    'state' => $below ? 'rejected' : 'pending_review', 'reason' => $below ? 'below_threshold' : 'staff_review',
+                ]);
+                $invoice = DB::table('invoice_requests')->where('id', $invoice->id)->first();
+            }
             if ($invoice->payment_fingerprint !== ($data['fingerprint'] ?? null)) {
                 Access::reject(409, 'invoice_changed', 'Invoice details differ from the first request.');
             }
@@ -111,21 +126,25 @@ final class InvoiceIntake
         }, 3);
     }
 
-    public function decide(string $actor, string $id, string $decision, string $reason): array
+    public function decide(string $actor, string $id, string $decision, string $reason, bool $verified = false): array
     {
-        DB::transaction(function () use ($actor, $id, $decision, $reason) {
+        DB::transaction(function () use ($actor, $id, $decision, $reason, $verified) {
             $invoice = DB::table('invoice_requests')->where('id', $id)->lockForUpdate()->first();
             if (!$invoice || $invoice->state !== 'pending_review') {
                 Access::reject(409, 'invalid_state', 'Request is no longer pending.');
             }
+            $sync = $invoice->eligibility === 'review' && $invoice->reason === 'customer_sync';
             if ($decision === 'approve') {
-                if (!$this->issuer->issue($invoice)) {
+                if ($sync && !$verified) {
+                    Access::reject(409, 'verification_required', 'Confirm eligibility in Upmind before approving customer submissions.');
+                }
+                if (!$this->issuer->issue($invoice, null, $sync)) {
                     Access::reject(409, 'no_auto_campaign', 'An eligible request and an active automatic campaign are required.');
                 }
             } else {
                 DB::table('invoice_requests')->where('id', $id)->update(['state' => 'rejected','reason' => $reason]);
             }
-            Access::audit($actor, 'request.'.$decision, $id, ['reason' => $reason]);
+            Access::audit($actor, 'request.'.$decision, $id, ['reason' => $reason, 'syncEligibilityConfirmed' => $sync && $decision === 'approve']);
         }, 3);
         $message = config('campaign.email_owner') === 'app'
             ? 'Voucher issued. Voucher email queued.'

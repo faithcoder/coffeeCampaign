@@ -15,7 +15,7 @@ export function Integrations({api}:{api:Api}){
    <p>Signed sync · {data.configured?'Enabled':'Disabled'} &nbsp; / &nbsp; Unsigned submissions · {data.unsignedEnabled?'Open':'Closed'}</p>
 
    <p>Customer sync requires an email and has no payment minimum. Anyone can send unsigned records while that inbox is open.</p>
-   <p>Verify the sender in Upmind. Entries expire after seven days and never issue vouchers.</p>
+   <p>Signed submissions with invoice numbers go to <a href="#requests">Requests</a> for manual approval. This inbox shows the last seven days.</p>
    {data.submissions.length>0&&<label>Search submissions<input type="search" value={query} placeholder="Customer, email, phone or invoice" onChange={e=>{search(e.target.value);show(10)}}/></label>}
    {!rows.length&&<p>{query?'No matching submissions.':'No submissions in the last seven days.'}</p>}
    {rows.slice(0,limit).map((r:any)=><details key={JSON.stringify(r)}>

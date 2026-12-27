@@ -72,7 +72,7 @@ final class Catalog
                 ['name','offer'], 'active',
             ],
             'requests' => [
-                DB::table('invoice_requests')->select('id', 'invoice_number', 'customer_name', 'email_key', 'upmind_customer_id', 'paid_usd_cents', 'state', 'reason', 'created_at'),
+                DB::table('invoice_requests')->select('id', 'invoice_number', 'customer_name', 'email_key', 'upmind_customer_id', 'paid_usd_cents', 'eligibility', 'state', 'reason', 'created_at'),
                 ['invoice_number','customer_name','email_key','reason','upmind_customer_id'], 'pending_review',
             ],
             'vouchers' => [

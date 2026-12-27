@@ -466,3 +466,11 @@ body:has(.console dialog[open]){overflow:hidden}
 }
 .console .mode[data-delivery=live]{background:#dcf7eb;color:#07583f}
 .console .mode[data-delivery=live]:before{background:currentColor}
+
+.console .reviewTools{padding-block:8px;background:#f5f8f6;border-block:1px solid #e1ebe6}
+.console .reviewInvoice{display:flex;align-items:center;min-width:0}
+.console .reviewInvoice span{min-width:0;overflow-wrap:anywhere}
+.console .reviewInvoice label.check{margin:0;align-items:center;min-height:44px;padding-right:12px}
+.console .reviewList{max-height:30vh;overflow:auto}
+.console .reviewList>div{padding:10px 0;border-bottom:1px solid #dde8e2;display:grid;gap:4px;overflow-wrap:anywhere}
+.console .reviewList small{color:#47685b}
