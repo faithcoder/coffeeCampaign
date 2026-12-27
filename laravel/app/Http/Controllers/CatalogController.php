@@ -18,7 +18,7 @@ final class CatalogController
     public function index(Request $request, Catalog $catalog, string $section): JsonResponse
     {
         $params = $request->validate([
-            'page' => 'sometimes|integer|between:1,1000000','q' => 'nullable|string|max:150','status' => 'nullable|string|max:32',
+            'customer' => 'sometimes|uuid','page' => 'sometimes|integer|between:1,1000000','q' => 'nullable|string|max:150','status' => 'nullable|string|max:32',
         ]);
         return response()->json($catalog->admin($section, $params));
     }

@@ -16,14 +16,14 @@ import {Logo,Copyright} from './Brand';
 
 import {type Api,initials} from './AdminShared';
 const groups=[
- ['Campaign operations',[['Overview',LayoutDashboard],['Requests',Inbox],['Campaigns',Megaphone],['Vouchers',Ticket]]],
+ ['Campaign operations',[['Overview',LayoutDashboard],['Requests',Inbox],['Vouchers',Ticket],['Campaigns',Megaphone]]],
  ['People and branches',[['Customers',Users],['Partners',Store]]],
  ['Redemption and settlement',[['Redemptions',TicketCheck],['Receipts',ReceiptText],['Payouts',Wallet],['Reports',ChartColumn]]],
  ['System administration',[['Deliveries',Send],['Inbox',Mail],['Integrations',Plug],['Audit',ScrollText],['Settings',Settings2]]]
 ] as const;
 const titles:Record<string,string>={Inbox:'Test Inbox',Overview:'Dashboard',Audit:'Audit log'};
 const sections=groups.flatMap(([,links])=>links.map(([name])=>name));
-const current=()=>/^#settings\/(users|delivery)$/.test(location.hash)?'Settings':/^#(?:outlets$|partners(?:\/|$))/.test(location.hash)?'Partners':sections.find(s=>location.hash==='#'+s.toLowerCase())??'Overview';
+const current=()=>/^#settings\/(users|delivery)$/.test(location.hash)?'Settings':/^#(?:outlets$|partners(?:\/|$))/.test(location.hash)?'Partners':sections.find(s=>location.hash.replace(/^(#(?:requests|vouchers|customers|redemptions))\/[0-9a-f-]{36}$/i,'$1')==='#'+s.toLowerCase())??'Overview';
 export function Admin({api,user,error,logout,localInbox}:{localInbox:boolean;api:Api,user:{name:string;superUser?:boolean;staffAccess?:boolean},error:string,logout:()=>void}){
  const [page,setPage]=useState<string>(current),[mobile,setMobile]=useState(false),[compact,setCompact]=useState(false);
  const [alerts,setAlerts]=useState(false),[hours,setHours]=useState('24'),[rev,setRev]=useState(0),[data,setData]=useState<any>(),[issue,setIssue]=useState('');

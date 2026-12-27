@@ -7,7 +7,7 @@ import {money,Status,initials,date} from './AdminShared';
 
 const forest='#09533e',green='#38b883';
 const stats=[
- {name:'Vouchers issued',field:'issued',icon:Ticket,tone:forest,to:'Requests'},
+ {name:'Vouchers issued',field:'issued',icon:Ticket,tone:forest,to:'Vouchers'},
  {name:'Redemptions',field:'redeemed',icon:TicketCheck,tone:green,to:'Redemptions'},
  {name:'Discount value',field:'discount',icon:Wallet,tone:'#327b56',to:'Redemptions'},
  {name:'New customers',field:'customers',icon:Users,tone:'#44816b',to:'Customers'}

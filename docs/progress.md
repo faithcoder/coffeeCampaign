@@ -402,3 +402,23 @@ PHPUnit passed 90 tests with 199 assertions. Pint, npm run build and npm run tes
 Added SyncRequests, signed inbox ingestion and scheduled recovery of retained signed invoice records. Pending reviews are counted by the existing admin dashboard. Invoice identity conflicts, repeats and completed decisions cannot create duplicate approvals. Signed paid data can still update a pending customer sync. Added page selection, mobile confirmation, per-request audit reasons and one transaction for up to ten approvals. Manual sync approval requires an administrator to verify eligibility. No customer messages are queued during import. See docs/upmind-enhance.md for activation and pause instructions.
 
 Passed npm run build, Pint, PHPUnit (90 tests and 199 assertions), npm run test:mariadb with disposable fixtures, two historical imports, conflict, role, rollback, repeated approval, payment threshold and Chromium bulk review at 375 pixels. The 57-migration restore passed. No hosted invoices were approved. Verify the first scheduled import in the Enhance worker log after deployment.
+
+## Simplified Requests review
+
+Requests shows invoice number, customer name, email, invoice phone, requested date and status. Search includes the submitted phone. The detail dialog displays the Upmind ID once. Pending decisions use Approve and Reject directly. Batch approvals keep the selected list and final approval button. Both flows retain audit events without requiring a reason or recording an eligibility attestation. Approval can issue a voucher and queue email immediately. No intake URL or database schema change.
+
+Verified npm run build, Pint, 90 PHPUnit tests, the isolated MariaDB suite including signed single approvals and rejections, bulk approval, staff access, browser tests and restore of 57 migrations. Inspected local previews with fictional records at desktop and mobile sizes. No live decisions or messages.
+
+## Approval email and SMS
+
+Updated VoucherIssuer, InvoiceIntake and the batch decision response to queue both channels for campaign-managed approvals. The verified phone takes priority over a signed submission phone. An invalid, missing or conflicting number leaves email queued and reports the skipped SMS. Existing approvals, rejections and automatic issuance are unchanged.
+
+Verified npm run build, Pint, PHPUnit (90 tests, 199 assertions) and npm run test:mariadb with isolated fixtures. Checked matching codes, destinations, duplicate and rejected decisions, absent and conflicting phones, preferred verified contact, mobile bulk counts and restore. No external messages or hosted approvals. Live provider receipt remains unverified.
+
+## Centralized voucher issuance on Laravel
+
+Vouchers → Issue voucher is the manual entry point. Enter recipient details or choose Issue another voucher to search by name, phone or email. Use a fresh invoice for every voucher. Custom invoices require an internal reason, a recent staff login, an eligible campaign and explicit confirmation. The invoice check directs pending v2 submissions to Requests and preserves the submitted contact details. The former Test grant route is disabled on Enhance. The Laravel dashboard uses POST /api/admin/vouchers/issue and /api/admin/vouchers/check-invoice. The external v2 POST contract and all 57 migrations remain unchanged.
+
+Requests defaults to pending reviews. Issued requests link to their voucher. Customers shows account totals, voucher history and the name editor. Redemption records include the POS code and amount paid. Integrations keeps unsigned and missing-invoice records separate from the approval queue. Approvals queue delivery through the existing worker. Check Deliveries for provider results and any skipped channel in the approval response.
+
+Verified the frontend build, Pint, PHPUnit (90 tests, 199 assertions), and the disposable MariaDB suite including individual and bulk notification checks, repeat issuance for one account, mobile browser coverage, receipt workflows and the restore drill. No external messages were sent during these checks.

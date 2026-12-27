@@ -126,29 +126,37 @@ final class InvoiceIntake
         }, 3);
     }
 
-    public function decide(string $actor, string $id, string $decision, string $reason, bool $verified = false): array
+    public function decide(string $actor, string $id, string $decision, ?string $reason, bool $canApproveSync = false): array
     {
-        DB::transaction(function () use ($actor, $id, $decision, $reason, $verified) {
+        $sms = DB::transaction(function () use ($actor, $id, $decision, $reason, $canApproveSync) {
             $invoice = DB::table('invoice_requests')->where('id', $id)->lockForUpdate()->first();
             if (!$invoice || $invoice->state !== 'pending_review') {
                 Access::reject(409, 'invalid_state', 'Request is no longer pending.');
             }
             $sync = $invoice->eligibility === 'review' && $invoice->reason === 'customer_sync';
             if ($decision === 'approve') {
-                if ($sync && !$verified) {
-                    Access::reject(409, 'verification_required', 'Confirm eligibility in Upmind before approving customer submissions.');
+                if ($sync && !$canApproveSync) {
+                    Access::reject(403, 'reauthenticate', 'Sign in again with your administrator password to approve this request.');
                 }
-                if (!$this->issuer->issue($invoice, null, $sync)) {
+                $voucher = $this->issuer->issue($invoice, confirmedSync: $sync, approval: true);
+                if (!$voucher) {
                     Access::reject(409, 'no_auto_campaign', 'An eligible request and an active automatic campaign are required.');
                 }
             } else {
                 DB::table('invoice_requests')->where('id', $id)->update(['state' => 'rejected','reason' => $reason]);
             }
-            Access::audit($actor, 'request.'.$decision, $id, ['reason' => $reason, 'syncEligibilityConfirmed' => $sync && $decision === 'approve']);
+            $smsQueued = $voucher->smsQueued ?? false;
+            Access::audit($actor, 'request.'.$decision, $id, [
+                'reason' => $reason, 'customerSync' => $sync, 'smsQueued' => $smsQueued,
+            ]);
+            return $smsQueued;
         }, 3);
-        $message = config('campaign.email_owner') === 'app'
-            ? 'Voucher issued. Voucher email queued.'
-            : 'Arrange Upmind replay so it sends the ready email once.';
-        return ['status' => $decision,'message' => $decision === 'reject' ? 'Request rejected.' : $message];
+        $message = match (true) {
+            $decision === 'reject' => 'Request rejected.',
+            config('campaign.email_owner') !== 'app' => 'Arrange Upmind replay so it sends the ready email once.',
+            $sms => 'Voucher issued. Email and SMS queued.',
+            default => 'Voucher issued. Email queued. SMS skipped because no eligible mobile number was available.',
+        };
+        return ['status' => $decision,'message' => $message,'smsQueued' => $sms];
     }
 }

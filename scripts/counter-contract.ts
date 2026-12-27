@@ -60,7 +60,7 @@ try {
   assert.deepEqual(await syncResult.json(),{status:'received'});
   const syncNumbers=[randomUUID(),randomUUID()];
   for(const invoiceNumber of syncNumbers){
-    const record={...sync,invoiceNumber};
+    const record={...sync,invoiceNumber,phone:'01700-000000'};
     assert.equal((await call(record)).status,202);
     assert.equal((await call(record)).status,202);
     assert.equal((await call({...record,email:admin.email})).status,409);
@@ -69,8 +69,8 @@ try {
   assert.equal(synced.length,2);
   assert(synced.every(r=>r.reason==='customer_sync'&&r.state==='pending_review'&&r.paid_usd_cents===null));
   const ids= synced.map(r=>r.id);
-  const batch='/admin/requests/approve', approval={ids,confirmed:true,reason:'Eligibility verified in Upmind'};
-  await expectHttp(409,'/admin/requests/'+ids[0]+'/decision',admin,{decision:'approve',reason:approval.reason});
+  const batch='/admin/requests/approve', approval={ids,confirmed:true};
+  await expectHttp(403,'/admin/requests/'+ids[0]+'/decision',await actor('admin'),{decision:'approve'});
   await expectHttp(403,batch,cashier,approval);
   await expectHttp(422,batch,admin,{...approval,ids:[ids[0],ids[0]]});
   await expectHttp(422,batch,admin,{...approval,confirmed:false});
@@ -80,9 +80,48 @@ try {
   await expectHttp(409,batch,admin,approval);
   assert.equal((await rows(db,"SELECT * FROM vouchers WHERE request_id IN (?,?)",ids)).length,2);
   assert.equal((await rows(db,"SELECT * FROM audit_events WHERE action='request.approve' AND entity_id IN (?,?)",ids)).length,2);
+  async function notifications(id:string){
+    return rows(db,`SELECT d.kind, d.payload, v.code FROM vouchers v JOIN delivery_outbox d
+      ON d.delivery_key IN (CONCAT('voucher-ready:',v.id),CONCAT('manual-voucher:',v.id))
+      WHERE v.request_id=? ORDER BY d.kind`,[id]);
+  }
+  for(const id of ids){
+    const jobs=await notifications(id);
+    assert.deepEqual(jobs.map(j=>j.kind).sort(),['email','sms']);
+    for(const job of jobs){
+      assert.equal(job.payload.to,job.kind==='sms'?'+8801700000000':customer.email);
+      assert(job.payload.message.includes(job.code));
+    }
+  }
+  for(const decision of ['approve','reject']){
+    const invoiceNumber=randomUUID();
+    assert.equal((await call({...sync,invoiceNumber,phone:'+8801700000000'})).status,202);
+    const [entry]=await rows(db,'SELECT id FROM invoice_requests WHERE invoice_number=?',[invoiceNumber]);
+    await expectHttp(200,'/admin/requests/'+entry.id+'/decision',admin,{decision});
+    const [result]=await rows(db,'SELECT state FROM invoice_requests WHERE id=?',[entry.id]);
+    assert.equal(result.state,decision==='approve'?'issued':'rejected');
+    assert.equal((await notifications(entry.id)).length,decision==='approve'?2:0);
+  }
+  const missing=randomUUID();
+  assert.equal((await call({...sync,invoiceNumber:missing})).status,202);
+  const [noPhone]=await rows(db,'SELECT id FROM invoice_requests WHERE invoice_number=?',[missing]);
+  const skipped=await expectHttp(200,'/admin/requests/'+noPhone.id+'/decision',admin,{decision:'approve'});
+  assert.equal((await skipped.json()).smsQueued,false);
+  assert.deepEqual((await notifications(noPhone.id)).map(j=>j.kind),['email']);
+  const verified=await actor('customer');
+  const verifiedPhone='+8801899887701';
+  await db.execute("INSERT INTO contacts(id,user_id,kind,value,verified_at) VALUES (?,?,'phone',?,UTC_TIMESTAMP())",[randomUUID(),verified.id,verifiedPhone]);
+  for (const [recipient,number] of [[customer.email,verifiedPhone],[verified.email,'01700000000']]){
+    const invoiceNumber=randomUUID();
+    assert.equal((await call({purpose:'customer_sync',email:recipient,invoiceNumber,phone:number})).status,202);
+    const [record]=await rows(db,'SELECT id FROM invoice_requests WHERE invoice_number=?',[invoiceNumber]);
+    await expectHttp(200,'/admin/requests/'+record.id+'/decision',admin,{decision:'approve'});
+    const sms=(await notifications(record.id)).filter(j=>j.kind==='sms');
+    assert.deepEqual(sms.map(j=>j.payload.to),recipient===verified.email?[verifiedPhone]:[]);
+  }
   // Recreate two pre-upgrade inbox-only records in the isolated drill.
   for(const invoiceNumber of ['SYNC-REVIEW-101','SYNC-REVIEW-102']){
-    assert.equal((await call({...sync,invoiceNumber})).status,202);
+    assert.equal((await call({...sync,invoiceNumber,customerName:'Review Customer',phone:'+8801700000000'})).status,202);
     await db.execute("DELETE FROM invoice_requests WHERE invoice_number=? AND reason='customer_sync'",[invoiceNumber]);
   }
   const upgrade={...payload,...signed(customer.email),customerId:'sync-upgrade',amountMinor:1};

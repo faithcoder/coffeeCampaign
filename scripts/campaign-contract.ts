@@ -137,11 +137,11 @@ try {
   const manual = signed(customer.email);
   assert.equal((await send(intake, undefined, manual, reviewPort)).status, 202);
   const check = { invoiceNumber: manual.invoiceNumber, email: manual.email };
-  await expectHttp(409, '/admin/customers/check-invoice', admin, { ...check, email: partner.email });
-  await expectHttp(200, '/admin/customers/check-invoice', admin, check);
+  await expectHttp(409, '/admin/vouchers/check-invoice', admin, { ...check, email: partner.email });
+  await expectHttp(200, '/admin/vouchers/check-invoice', admin, check);
   const confirmed = { ...check, phone: '01712345678', campaignId: id, confirmed: true, sendSms: false };
-  await expectHttp(201, '/admin/customers', admin, confirmed);
-  await expectHttp(409, '/admin/customers', admin, confirmed);
+  await expectHttp(201, '/admin/vouchers/issue', admin, confirmed);
+  await expectHttp(409, '/admin/vouchers/issue', admin, confirmed);
   const grant = { email: customer.email, campaignId: id, reference: randomUUID(), reason: 'Manual test' };
   const issued = await (await expectHttp(200, '/admin/vouchers', admin, grant)).json();
   assert.equal((await (await expectHttp(200, '/admin/vouchers', admin, grant)).json()).id, issued.id);
@@ -158,8 +158,8 @@ try {
     campaignId: id,
     exceptionReason: 'Test exception',
   };
-  await expectHttp(403, '/admin/customers', otpAdmin, custom);
-  await expectHttp(201, '/admin/customers', admin, custom);
+  await expectHttp(403, '/admin/vouchers/issue', otpAdmin, custom);
+  await expectHttp(201, '/admin/vouchers/issue', admin, custom);
   await db.execute(
     'UPDATE sessions SET authenticated_at=UTC_TIMESTAMP()-INTERVAL 16 MINUTE WHERE user_id=?',
     [admin.id],

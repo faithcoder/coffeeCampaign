@@ -55,7 +55,9 @@ try{
     if(name==='Vouchers'){
      await expect(page.getByLabel('Search vouchers')).toBeVisible();
      await page.getByRole('button',{name:'Issue voucher'}).click();
-     await expect(page.getByLabel('Eligible campaign')).toBeVisible();
+     await expect(page.getByRole('dialog').locator('select[name=campaignId]')).toBeVisible();
+     await expect(page.getByRole('button',{name:'Issue another voucher'})).toBeVisible();
+     await expect(page.getByLabel('Use a custom invoice')).toBeVisible();
      await page.keyboard.press('Escape');
      await page.getByRole('button',{name:'View details'}).first().click();
      await expect(page.getByRole('dialog',{name:'Voucher details'})).toBeVisible();

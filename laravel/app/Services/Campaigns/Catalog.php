@@ -25,8 +25,17 @@ final class Catalog
         [$source, $fields, $priority] = match ($section) {
             'customers' => [
                 DB::table('users as u')->where('u.role', 'customer')->select('u.id', 'u.name', 'u.email', 'u.created_at')
-                    ->selectSub(DB::table('invoice_requests')->select('phone_unverified')->whereColumn('email_key', 'u.email')
-                        ->where('phone_unverified', '<>', '')->orderByDesc('created_at')->orderByDesc('id')->limit(1), 'phone')
+                    ->selectRaw("COALESCE(
+                        (SELECT value FROM contacts WHERE user_id=u.id AND kind='phone' AND verified_at IS NOT NULL ORDER BY verified_at DESC LIMIT 1),
+                        (SELECT i.phone_unverified FROM vouchers v JOIN invoice_requests i ON i.id=v.request_id
+                         WHERE v.user_id=u.id AND i.phone_unverified<>'' ORDER BY v.created_at DESC LIMIT 1)) AS phone")
+                    ->selectSub(DB::table('invoice_requests')->select('upmind_customer_id')->whereColumn('email_key', 'u.email')
+                        ->whereNotNull('upmind_customer_id')->orderByDesc('created_at')->limit(1), 'upmind_customer_id')
+                    ->selectSub(DB::table('vouchers')->selectRaw('COUNT(*)')->whereColumn('user_id', 'u.id')
+                        ->where('state', 'available')->whereRaw('expires_at>UTC_TIMESTAMP(3)'), 'available')
+                    ->selectSub(DB::table('vouchers')->selectRaw('COUNT(*)')->whereColumn('user_id', 'u.id')->where('state', 'redeemed'), 'redeemed')
+                    ->selectSub(DB::table('redemptions as r')->join('vouchers as v', 'v.id', '=', 'r.voucher_id')
+                        ->selectRaw('SUM(r.discount_poisha)')->whereColumn('v.user_id', 'u.id'), 'discount')
                     ->selectSub(DB::table('vouchers')->selectRaw('COUNT(*)')->whereColumn('user_id', 'u.id'), 'vouchers'),
                 ['name', 'email', 'phone'], null,
             ],
@@ -72,19 +81,24 @@ final class Catalog
                 ['name','offer'], 'active',
             ],
             'requests' => [
-                DB::table('invoice_requests')->select('id', 'invoice_number', 'customer_name', 'email_key', 'upmind_customer_id', 'paid_usd_cents', 'eligibility', 'state', 'reason', 'created_at'),
-                ['invoice_number','customer_name','email_key','reason','upmind_customer_id'], 'pending_review',
+                DB::table('invoice_requests')->select('id', 'invoice_number', 'customer_name', 'email_key', 'phone_unverified', 'upmind_customer_id', 'paid_usd_cents', 'eligibility', 'state', 'reason', 'created_at')
+                    ->selectSub(DB::table('vouchers')->select('id')->whereColumn('request_id', 'invoice_requests.id'), 'voucher_id')
+                    ->selectSub(DB::table('vouchers')->select('code')->whereColumn('request_id', 'invoice_requests.id'), 'voucher_code'),
+                ['invoice_number','customer_name','email_key','phone_unverified','reason','upmind_customer_id'], 'pending_review',
             ],
             'vouchers' => [
                 DB::table('vouchers as v')->join('users as u', 'u.id', '=', 'v.user_id')
                     ->join('campaigns as c', 'c.id', '=', 'v.campaign_id')->join('invoice_requests as i', 'i.id', '=', 'v.request_id')
-                    ->selectRaw("v.id,v.code,v.offer,v.percent_bps,v.source,v.face_poisha,v.created_at,v.expires_at,v.terms,
+                    ->selectRaw("v.id,v.user_id,v.request_id,(SELECT r.id FROM redemptions r WHERE r.voucher_id=v.id) AS redemption_id,v.code,v.offer,v.percent_bps,v.source,v.face_poisha,v.created_at,v.expires_at,v.terms,
                         c.name AS campaign,u.email,u.name,i.invoice_number,i.upmind_customer_id,i.paid_usd_cents,
                         IF(v.state='available' AND v.expires_at<=UTC_TIMESTAMP(3),'expired',v.state) AS state"),
                 ['email','name','invoice_number','code','campaign','upmind_customer_id'], 'available',
             ],
         };
         $query = DB::query()->fromSub($source, 'entries');
+        if ($section === 'vouchers' && isset($params['customer'])) {
+            $query->where('user_id', $params['customer']);
+        }
         if (isset($params['page'])) {
             if (($params['q'] ?? '') !== '') {
                 $query->where(function ($part) use ($fields, $params) {

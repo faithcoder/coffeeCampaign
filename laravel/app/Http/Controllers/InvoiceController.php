@@ -80,11 +80,9 @@ final class InvoiceController
 
     public function decide(Request $request, InvoiceIntake $intake, string $id): JsonResponse
     {
-        $data = $request->validate(['decision' => 'required|in:approve,reject','reason' => 'required|string|min:3|max:255',
-            'confirmed' => 'sometimes|boolean:strict']);
+        $data = $request->validate(['decision' => 'required|in:approve,reject','reason' => 'sometimes|string|min:3|max:255']);
         $user = $request->user();
-        $verified = $user->staffAccess && $user->recent && ($data['confirmed'] ?? false);
-        return response()->json($intake->decide($user->id, $id, $data['decision'], $data['reason'], $verified));
+        return response()->json($intake->decide($user->id, $id, $data['decision'], $data['reason'] ?? null, $user->staffAccess && $user->recent));
     }
 
     public function approveBatch(Request $request, InvoiceIntake $intake): JsonResponse
@@ -95,16 +93,27 @@ final class InvoiceController
         }
         $data = $request->validate([
             'ids' => 'required|array|list|min:1|max:10', 'ids.*' => 'required|uuid|distinct:ignore_case',
-            'reason' => 'required|string|min:3|max:255', 'confirmed' => 'required|boolean:strict|accepted',
+            'reason' => 'sometimes|string|min:3|max:255', 'confirmed' => 'required|boolean:strict|accepted',
         ]);
         $ids = $data['ids'];
         sort($ids, SORT_STRING);
-        DB::transaction(function () use ($ids, $user, $intake, $data) {
+        $sms = DB::transaction(function () use ($ids, $user, $intake, $data) {
+            $queued = 0;
             foreach ($ids as $id) {
-                $intake->decide($user->id, $id, 'approve', $data['reason'], true);
+                $result = $intake->decide($user->id, $id, 'approve', $data['reason'] ?? null, true);
+                $queued += (int) $result['smsQueued'];
             }
+            return $queued;
         }, 3);
-        return response()->json(['message' => count($ids).' requests approved. Vouchers issued.']);
+        $count = count($ids);
+        $message = "$count requests approved. Vouchers issued.";
+        if (config('campaign.email_owner') === 'app') {
+            $message .= " Queued email for $count and SMS for $sms.";
+            if ($sms < $count) {
+                $message .= ' Some mobile numbers were missing, invalid or linked to another account.';
+            }
+        }
+        return response()->json(['message' => $message]);
     }
 
     private function submit(Request $request, UnsignedInbox $inbox, bool $signed = false): JsonResponse

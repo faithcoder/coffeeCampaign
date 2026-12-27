@@ -24,6 +24,12 @@ final class ManualVoucherController
     public function check(Request $request): JsonResponse
     {
         $data = $request->validate(self::INVOICE);
+        $pending = DB::table('invoice_requests')->where([
+            'invoice_number' => $data['invoiceNumber'], 'email_key' => strtolower($data['email']), 'state' => 'pending_review',
+        ])->first();
+        if ($pending && ($pending->reason === 'customer_sync' || isset($pending->paid_usd_cents))) {
+            return response()->json(['requestId' => $pending->id, 'message' => 'This invoice is waiting for approval.']);
+        }
         DB::transaction(fn () => $this->vouchers->paid($data['invoiceNumber'], strtolower($data['email'])));
         return response()->json(['message' => 'Upmind payment recorded for this customer. No voucher issued yet.']);
     }

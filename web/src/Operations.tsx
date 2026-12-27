@@ -6,18 +6,20 @@ export function Integrations({api}:{api:Api}){
  const [data,set]=useState<any>(),[error,fail]=useState(''),[query,search]=useState(''),[limit,show]=useState(10);
  useEffect(()=>{api('/admin/integrations').then(set).catch(e=>fail(e.message))},[api]);
  if(!data)return <p role="status">{error||'Loading integration status…'}</p>;
- const rows=(data.submissions??[]).filter((r:any)=>[r.customerName,r.email,r.phone,r.customerId,r.invoiceNumber].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
+ const exceptions=(data.submissions??[]).filter((r:any)=>!r.authenticated||!r.invoiceNumber);
+ const rows=exceptions.filter((r:any)=>[r.customerName,r.email,r.phone,r.customerId,r.invoiceNumber].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
  return <div className="panel padded">
   <h2>Upmind v{data.apiVersion??1}</h2>
   <p style={{overflowWrap:'anywhere'}}>POST {data.apiVersion===2?'/api/integrations/upmind/v2/vouchers':'/api/integrations/upmind/vouchers'}</p>
   {data.submissions&&<section style={{overflowWrap:'anywhere'}}>
-   <h3>Customer submissions</h3>
+   <h3>Customer sync</h3>
    <p>Signed sync · {data.configured?'Enabled':'Disabled'} &nbsp; / &nbsp; Unsigned submissions · {data.unsignedEnabled?'Open':'Closed'}</p>
 
    <p>Customer sync requires an email and has no payment minimum. Anyone can send unsigned records while that inbox is open.</p>
-   <p>Signed submissions with invoice numbers go to <a href="#requests">Requests</a> for manual approval. This inbox shows the last seven days.</p>
-   {data.submissions.length>0&&<label>Search submissions<input type="search" value={query} placeholder="Customer, email, phone or invoice" onChange={e=>{search(e.target.value);show(10)}}/></label>}
-   {!rows.length&&<p>{query?'No matching submissions.':'No submissions in the last seven days.'}</p>}
+   <p>Signed submissions with invoice numbers go to <a href="#requests">Requests</a> for manual approval. </p>
+   <h4>Unsigned or missing an invoice · last seven days</h4>
+   {exceptions.length>0&&<label>Search submissions<input type="search" value={query} placeholder="Customer, email, phone or invoice" onChange={e=>{search(e.target.value);show(10)}}/></label>}
+   {!rows.length&&<p>{query?'No matching submissions.':'No incomplete or unsigned submissions.'}</p>}
    {rows.slice(0,limit).map((r:any)=><details key={JSON.stringify(r)}>
     <summary>{r.authenticated===true?'Signature verified':'Unverified'} · {date(new Date(r.received*1000).toISOString(),true)} · {r.customerName||r.email} · {r.invoiceNumber||'No invoice'}</summary>
     <Facts items={[[ 'Customer ID',r.customerId],['Email',r.email],['Phone',r.phone],['Invoice',r.invoiceNumber],['Amount in minor units',r.amountMinor==null?null:r.amountMinor+' '+r.currency],['Reported status',r.paymentStatus],['Payment time',r.paidAt]]}/>

@@ -7,6 +7,7 @@ namespace App\Services\Campaigns;
 use App\Models\Campaign;
 use App\Models\CampaignUser;
 use App\Services\Auth\Access;
+use App\Services\Delivery\DeliveryPolicy;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
@@ -15,7 +16,7 @@ use Illuminate\Support\Str;
 final class VoucherIssuer
 {
     // Called inside the transaction holding the invoice row lock.
-    public function issue(object $invoice, ?string $campaignId = null, bool $confirmedSync = false): ?object
+    public function issue(object $invoice, ?string $campaignId = null, bool $confirmedSync = false, bool $approval = false): ?object
     {
         $query = Campaign::issuing();
         $campaign = ($campaignId ? $query->whereKey($campaignId) : $query->where('auto_slot', 1))
@@ -69,9 +70,27 @@ final class VoucherIssuer
         DB::table('invoice_requests')->where('id', $invoice->id)->update(['state' => 'issued','reason' => null]);
         $voucher = (object)['id' => $id, 'offer' => $campaign->offer, 'expires_at' => $expiry, 'code' => $code];
         if (!$campaignId && config('campaign.email_owner') === 'app') {
-            $this->notify($invoice, $voucher, false);
+            $phone = $approval ? $this->approvalPhone($user->id, $invoice->phone_unverified) : null;
+            $this->notify($invoice, $voucher, false, $phone);
+            $voucher->smsQueued = $phone !== null;
         }
         return $voucher;
+    }
+
+    private function approvalPhone(string $customerId, string $submitted): ?string
+    {
+        $contacts = DB::table('contacts')->where('kind', 'phone');
+        $verified = (clone $contacts)->where('user_id', $customerId)->whereNotNull('verified_at')
+            ->orderByDesc('verified_at')->sharedLock()->value('value');
+        $destination = DeliveryPolicy::destination('sms', $verified ?? $submitted);
+        if (!$destination) {
+            return null;
+        }
+        $phone = '+'.$destination;
+        if ($contacts->where('value', $phone)->where('user_id', '<>', $customerId)->sharedLock()->first()) {
+            return null;
+        }
+        return $phone;
     }
 
     private function insert(array $fields): string
@@ -124,14 +143,11 @@ final class VoucherIssuer
             }
             $phone = null;
             if ($channel === 'sms') {
-                $phone = DB::table('contacts')->where(['user_id' => $voucher->user_id,'kind' => 'phone'])
-                    ->whereNotNull('verified_at')->orderByDesc('verified_at')->value('value');
-                if (!$phone && $invoice->paid_usd_cents !== null) {
-                    $phone = \App\Services\Auth\Contacts::phone($invoice->phone_unverified);
-                }
-                if (!$phone || DB::table('contacts')->where(['kind' => 'phone','value' => $phone])
-                    ->where('user_id', '<>', $voucher->user_id)->exists()) {
-                    Access::reject(409, 'phone', 'A verified customer phone or signed invoice phone is required.');
+                $submitted = $invoice->paid_usd_cents !== null || ($voucher->source === 'manual' && !str_starts_with($invoice->invoice_number, 'TEST:'))
+                    ? $invoice->phone_unverified : '';
+                $phone = $this->approvalPhone($voucher->user_id, $submitted);
+                if (!$phone) {
+                    Access::reject(409, 'phone', 'No eligible customer phone is available.');
                 }
             }
             if (DB::table('delivery_outbox')->where('delivery_key', 'like', "reissue:$channel:$id:%")

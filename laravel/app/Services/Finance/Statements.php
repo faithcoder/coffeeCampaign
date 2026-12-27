@@ -30,7 +30,7 @@ final class Statements
             $q->join('users as u', 'u.id', '=', 'r.user_id')
                 ->leftJoin('contacts as ct', 'ct.id', '=', DB::raw("(SELECT t.id FROM contacts t WHERE t.user_id=u.id
                     AND t.kind='phone' ORDER BY t.verified_at DESC,t.id DESC LIMIT 1)"));
-            array_push($search, 'u.name', 'u.email', 'v.code', 'ir.phone_unverified', 'ct.value');
+            array_push($search, 'r.id', 'u.name', 'u.email', 'v.code', 'ir.phone_unverified', 'ct.value');
         } else {
             $q->where('r.user_id', $actor->id);
         }

@@ -474,3 +474,37 @@ body:has(.console dialog[open]){overflow:hidden}
 .console .reviewList{max-height:30vh;overflow:auto}
 .console .reviewList>div{padding:10px 0;border-bottom:1px solid #dde8e2;display:grid;gap:4px;overflow-wrap:anywhere}
 .console .reviewList small{color:#47685b}
+
+.console .requestHeading,.console .requestActions{display:flex;align-items:center;gap:12px}
+.console .requestHeading{justify-content:space-between;flex-wrap:wrap;overflow-wrap:anywhere;font-size:17px}
+.console .requestDetails .factsList{border-top:1px solid var(--border);padding-top:18px;row-gap:16px;grid-template-columns:minmax(95px,30%) minmax(0,1fr)}
+.console .requestActions{justify-content:flex-end;border-top:1px solid var(--border);padding-top:16px}
+.console .requestActions button{min-width:108px;min-height:44px;margin:0}
+.console .requestActions .quiet{color:#923b31}
+.console .dataTable[aria-label="Requests"] :is(th,.cellContent){white-space:normal;overflow-wrap:anywhere}
+.console .dataTable[aria-label="Requests"] .state{white-space:normal}
+@media(max-width:800px){
+ .console .dataTable[aria-label="Requests"] .recordBox{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .console .dataTable[aria-label="Requests"] td:nth-child(3){grid-column:1/-1}
+ .console .dataTable[aria-label="Requests"] td:nth-child(4){grid-column:2;grid-row:2}
+ .console .requestActions button{flex:1;min-width:0}
+ .console .requestDetails .factsList{grid-template-columns:1fr;gap:5px}
+ .console .requestDetails .factsList dd{text-align:left;margin-bottom:9px}
+}
+@media(min-width:801px){
+ .console .dataTable[aria-label="Requests"] :is(th,td):not(:first-child,.cellAction){padding-inline:6px}
+ .console .dataTable[aria-label="Requests"] col:nth-child(1){width:18%}
+ .console .dataTable[aria-label="Requests"] col:nth-child(3){width:21%}
+ .console .dataTable[aria-label="Requests"] col:nth-child(4){width:15%}
+ .console .dataTable[aria-label="Requests"] col:nth-child(5){width:12%}
+ .console .dataTable[aria-label="Requests"] col:nth-child(6){width:14%}
+ .console .dataTable[aria-label="Requests"] td:first-child .cellContent:not(:has(.reviewInvoice)){padding-left:29px}
+ .console .reviewTools button:last-child{margin-left:0}
+}
+
+.console .issueForm fieldset{max-height:none;overflow:visible;min-width:0;margin:0 0 16px;padding:0;border:0}
+.console .issueForm legend{font-weight:650;padding:0;margin-bottom:6px}
+.console .issueModes{display:flex;flex-wrap:wrap}
+.console .issueForm .customerChoice,.console .customerHistory a{display:flex;width:100%;justify-content:space-between;gap:6px;flex-wrap:wrap;text-align:left;overflow-wrap:anywhere;padding:10px}
+.console .customerHistory a{border-bottom:1px solid var(--border);align-items:center}
+.console .issueForm input[readonly]{background:#f5f8f6}

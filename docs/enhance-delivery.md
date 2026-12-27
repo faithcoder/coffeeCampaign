@@ -63,3 +63,9 @@ Open Email templates or SMS templates. Choose the event that should send the mes
 Preview with sample data before saving changed text. Saving the active template changes future messages immediately. Saving a named version keeps it separate until you click Use for future messages and confirm. This copies the subject and text to the active template. Editing the named copy later does not change the active version. Use default text, preview and save to restore the original. Previously queued messages keep their contents.
 
 Settings → Add Users lists active administrators for staff signed in with a password. Search by email, select Remove and confirm to revoke another administrator's access and end their sessions. Your own account and the Super Admin cannot be removed.
+
+## Voucher approval messages
+
+With campaign-managed voucher email, each successful single or bulk request approval queues one Voucher ready email and one Voucher details SMS for the same code. SMS prefers the customer's verified mobile. Otherwise it uses the signed submission number if valid for Bangladesh and not linked to someone else. An unavailable or conflicting phone leaves email queued and the result indicates the SMS was skipped. The submitted number is never verified for sign-in by this action.
+
+Live delivery still requires each channel to be enabled, configured and allowed for the recipient. Inspect Deliveries to confirm the worker outcome. Approving the same request again cannot create new messages. A rejected request, a rolled-back batch, a customer import and a deployment do not send approval messages. Automatic issuance and explicit resends retain their existing channel behavior.

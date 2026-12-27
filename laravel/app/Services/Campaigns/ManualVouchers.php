@@ -26,6 +26,9 @@ final class ManualVouchers
         if ($invoice->state === 'issued' || DB::table('vouchers')->where('request_id', $invoice->id)->exists()) {
             Access::reject(409, 'invoice_used', 'A voucher was already issued for this invoice.');
         }
+        if ($invoice->state === 'pending_review' && ($invoice->reason === 'customer_sync' || isset($invoice->paid_usd_cents))) {
+            Access::reject(409, 'review_required', 'Open this invoice in Requests to approve it using the original customer details.');
+        }
         if (!Eligibility::attested($invoice)) {
             Access::reject(409, 'not_eligible', 'This invoice is not eligible for issuance.');
         }
@@ -90,7 +93,7 @@ final class ManualVouchers
             ]);
             return [
                 'invoiceNumber' => $invoice->invoice_number, 'code' => $voucher->code,
-                'emailDelivery' => 'Queued for local inbox','delivery' => $sms ? 'Queued for local inbox' : 'SMS not requested',
+                'emailDelivery' => 'Queued','delivery' => $sms ? 'Queued' : 'SMS not requested',
                 'expires' => CarbonImmutable::parse($voucher->expires_at, 'UTC')->toISOString(),
             ];
         }, 3);

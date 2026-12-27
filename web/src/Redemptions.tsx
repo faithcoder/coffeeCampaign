@@ -61,7 +61,7 @@ export function RedemptionDetail({r,api,refresh}:{r:Visit;api:Api;refresh:()=>vo
  </>
 }
 export function Redemptions({api}:{api:Api}){
- const [filters,setFilters]=useState(base),[search,setSearch]=useState(''),[receipt,setReceipt]=useState('all'),[payout,setPayout]=useState('all');
+ const [filters,setFilters]=useState(base),[search,setSearch]=useState(()=>location.hash.match(/^#redemptions\/([0-9a-f-]{36})$/i)?.[1]??''),[receipt,setReceipt]=useState('all'),[payout,setPayout]=useState('all');
  const [page,setPage]=useState(1),[size,setSize]=useState(10),[sort,setSort]=useState('date'),[desc,setDesc]=useState(true);
  const [dialog,setDialog]=useState<'filters'|'totals'|Visit|null>(null),[revision,setRevision]=useState(0);
  const [data,setData]=useState<Results>({items:[],total:0,totals:{}}),[error,setError]=useState(''),[loading,setLoading]=useState(true);
@@ -73,7 +73,14 @@ export function Redemptions({api}:{api:Api}){
   setLoading(true);setError('');
   const timer=setTimeout(()=>{
    api('/history?'+query+'&page='+page+'&size='+size)
-    .then(d=>{if(alive)setData(d)})
+    .then(d=>{if(alive){
+     setData(d);
+     if(search&&location.hash==='#redemptions/'+search){
+      setDialog(d.items.find((visit:Visit)=>visit.id===search)??null);
+      history.replaceState(null,'','#redemptions');
+      setSearch('');
+     }
+    }})
     .catch(e=>{if(alive){setError(e.message);setData({items:[],total:0,totals:{}})}})
     .finally(()=>{if(alive)setLoading(false)});
   },search?180:0);
@@ -112,10 +119,10 @@ export function Redemptions({api}:{api:Api}){
    <AdminTable title="Redemptions" rows={data.items} columns={columns} select={setDialog} loading={loading}
     sort={sort} desc={desc} onSort={k=>{setSort(k);setDesc(k===sort?!desc:k!=='partner');setPage(1)}}
     cells={(r,i)=>[
-     <div className="person"><span className={'avatar av'+i%4}>{initials(r.customer_name)}</span><div><strong>{r.customer_name}</strong><small title={r.reference}>HC-…{r.reference.slice(-8)}</small></div></div>,
+     <div className="person"><span className={'avatar av'+i%4}>{initials(r.customer_name)}</span><div><strong>{r.customer_name}</strong><small title={r.reference}>{r.pos_code}</small></div></div>,
      <><strong>{r.partner_name}</strong><small>{r.outlet_name}</small></>,
      <>{date(r.created_at)}<small>{new Date(r.created_at).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Dhaka'})}</small></>,
-     money(r.bill_poisha),money(r.discount_poisha),<Status value={r.receipt_status}/>,<Status value={r.payout_status}/>
+     money(r.bill_poisha),<>{money(r.discount_poisha)}<small>Paid {money(r.due_poisha)}</small></>,<Status value={r.receipt_status}/>,<Status value={r.payout_status}/>
     ]}/>
    <div className="ledgerFooter"><label>Rows<select value={size} onChange={e=>{setSize(+e.target.value);setPage(1)}}>{[10,20,50].map(n=><option key={n}>{n}</option>)}</select></label>
     <Pager page={page} size={size} total={data.total} onPage={setPage}/></div>
