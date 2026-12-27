@@ -10,7 +10,6 @@ use App\Services\Campaigns\InvoiceIntake;
 use App\Services\Campaigns\UnsignedInbox;
 use App\Services\Campaigns\Upmind;
 use App\Services\Campaigns\VoucherIssuer;
-use App\Models\Campaign;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -21,15 +20,6 @@ use Throwable;
 
 final class InvoiceController
 {
-    public function rule(Request $request): JsonResponse
-    {
-        Access::limit('invoice-rule:'.$request->attributes->get('campaign_ip'), 60, 60);
-        Upmind::authenticate($request);
-        $campaign = Campaign::issuing()->where('auto_slot', 1)->first();
-        return response()->json(['active' => (bool)$campaign, 'currency' => 'USD', 'operator' => 'gt',
-            'minimumMinor' => $campaign?->minimum_usd_cents]);
-    }
-
     public function resend(Request $request, string $id, VoucherIssuer $issuer): JsonResponse
     {
         if (!$request->user()->staffAccess) {
@@ -42,6 +32,12 @@ final class InvoiceController
 
     public function receive(Request $request, InvoiceIntake $intake, UnsignedInbox $inbox): JsonResponse
     {
+        // A sync intent is part of the signed bytes. Never downgrade it to public collection.
+        if ($request->routeIs('invoice.paid') && $request->isJson()
+            && strlen($request->getContent()) <= 32768
+            && array_key_exists('purpose', $request->json()->all())) {
+            return $this->submit($request, $inbox, true);
+        }
         if (UnsignedInbox::handles($request)) {
             return $this->submit($request, $inbox);
         }
@@ -88,9 +84,13 @@ final class InvoiceController
         return response()->json($intake->decide($request->user()->id, $id, $data['decision'], $data['reason']));
     }
 
-    private function submit(Request $request, UnsignedInbox $inbox): JsonResponse
+    private function submit(Request $request, UnsignedInbox $inbox, bool $signed = false): JsonResponse
     {
-        Access::limit('unsigned:'.$request->attributes->get('campaign_ip'), 30, 60);
+        if ($signed && (config('campaign.intake') !== true || config('campaign.mode') !== 'test')) {
+            Access::reject(503, 'not_configured', 'Signed sync is disabled.');
+        }
+        $bucket = $signed ? 'signed-sync' : 'unsigned';
+        Access::limit($bucket.':'.$request->attributes->get('campaign_ip'), 30, 60);
         if (!$request->isJson() || strlen($request->getContent()) > 8192 || $request->query->count()) {
             Access::reject(400, 'invalid_request', 'Send a JSON object of at most 8 KB without query parameters.');
         }
@@ -98,9 +98,15 @@ final class InvoiceController
         if (!is_array($body) || array_is_list($body)) {
             Access::reject(400, 'invalid_request', 'Send a JSON object.');
         }
-        Access::limit('unsigned-total', 120, 60);
-        $inbox->accept($body);
-        return response()->json(['status' => 'unverified'], 202);
+        if ($signed) {
+            Upmind::authenticate($request);
+            if (($body['purpose'] ?? null) !== 'customer_sync') {
+                Access::reject(422, 'invalid_purpose', 'Unknown submission purpose.');
+            }
+        }
+        Access::limit($bucket.'-total', 120, 60);
+        $inbox->accept($body, $signed);
+        return response()->json(['status' => $signed ? 'received' : 'unverified'], 202);
     }
 
     public function activity(Request $request, UnsignedInbox $inbox): JsonResponse
@@ -116,7 +122,6 @@ final class InvoiceController
             'submissions' => $request->user()->superUser ? $inbox->records() : null,
             'configured' => config('campaign.intake') === true,
             'apiVersion' => 2, 'webhook' => config('campaign.callback_enabled') === true,
-            'minimumMinor' => Campaign::issuing()->where('auto_slot', 1)->value('minimum_usd_cents'),
             'voucherEmailOwner' => config('campaign.email_owner'), 'events' => $events,
         ]);
     }

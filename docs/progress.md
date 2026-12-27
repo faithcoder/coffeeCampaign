@@ -384,3 +384,15 @@ Verified the uploaded SVG matches the committed file, frontend build, PHP style 
 ## Unsigned data collection
 
 Added opt-in unsigned Test collection on the existing POST /api/integrations/upmind/v2/vouchers route, a bounded encrypted private inbox and super-admin search in Integrations. No new URL. Missing payment information and payments below $15 are accepted for collection. Either v2 authentication header keeps the signed path mandatory. Signed invoice and eligibility endpoints remain separate. See docs/upmind-enhance.md for activation and rollback. npm run build and PHPUnit passed (89 tests, 194 assertions). The POST test uses a rate-limit database double with campaign middleware excluded. Disabled and Live-mode gates were tested separately. No hosted deployment, sender replay or real customer data was tested.
+
+## POST-only Upmind integration
+
+Removed the public eligibility lookup and the redundant minimum from the admin integration response. Updated the counter contract, route regression tests, Enhance notes and private guide v2.1. Send customer data directly to the existing v2 POST URL. Signed vouchers still use the campaign threshold internally. Any sender that requires a successful preliminary lookup must update its flow before deployment.
+
+Local checks passed with npm run build, 90 PHPUnit tests, Pint and npm run test:mariadb including the Laravel contracts, Chromium workflows and 57-migration restore. No hosted requests or changes to the original main-domain application.
+
+## Authenticated customer sync
+
+Added signed customer_sync on the existing v2 voucher POST URL. The super admin can distinguish signed records from public submissions. The signed body selects collection without requiring a payment or triggering issuance. Existing unsigned intake remains controlled by its own flag. Updated the private PDF to v2.2 and verified the private Node.js sender against the Laravel authenticator offline with a temporary key.
+
+PHPUnit passed 90 tests with 199 assertions. Pint, npm run build and npm run test:mariadb passed, including changed and expired signatures, customer sync, invoice issuance, 32 Node tests, 18 database tests, browser workflows and the restore check. No customer data was transmitted. Sender confirmation and private key handoff remain external steps.

@@ -42,17 +42,23 @@ try {
 
   const payload = { ...signed(customer.email),customerId:'000123',amountMinor:1501,currency:'USD',
     paymentStatus:'paid',paidAt:new Date().toISOString().slice(0,19)+'Z' };
-  const call = (value?:object, stamp=Math.floor(Date.now()/1000), tamper=false, port=first) => {
-    const path='/api/integrations/upmind/v2/'+(value?'vouchers':'rule');
-    const method=value?'POST':'GET', body=value?JSON.stringify(value):'';
+  const call = (value:object, stamp=Math.floor(Date.now()/1000), tamper=false, port=first) => {
+    const path='/api/integrations/upmind/v2/vouchers';
+    const method='POST', body=JSON.stringify(value);
     const signature=createHmac('sha256',process.env.UPMIND_SIGNING_SECRET!).update([stamp,method,path,body].join('\n')).digest('hex');
     return fetch('http://127.0.0.1:'+port+path,{method, headers:{'Content-Type':'application/json',
       'X-Upmind-Timestamp':String(stamp),'X-Upmind-Signature':signature},
-      body:value?(tamper?body.replace('1501','1502')+' ':body):undefined});
+      body:tamper?body.replace('1501','1502')+' ':body});
   };
-  assert.equal((await (await call()).json()).minimumMinor,1500);
+  assert.equal((await fetch('http://127.0.0.1:'+first+'/api/integrations/upmind/v2/rule')).status,404);
+  const sync={purpose:'customer_sync',email:customer.email,customerId:'C-0912'};
+  assert.equal((await call(sync,undefined,true)).status,401);
+  assert.equal((await call(sync,1234567890)).status,401);
+  assert.equal((await call({...sync,purpose:'unknown'})).status,422);
+  const syncResult=await call(sync);
+  assert.equal(syncResult.status,202);
+  assert.deepEqual(await syncResult.json(),{status:'received'});
   await db.execute('UPDATE campaigns SET minimum_usd_cents=999 WHERE auto_slot=1');
-  assert.equal((await (await call()).json()).minimumMinor,999);
   assert.equal((await call({...payload,...signed(customer.email),amountMinor:1000})).status,201);
   await db.execute('UPDATE campaigns SET minimum_usd_cents=2500 WHERE auto_slot=1');
   assert.equal((await (await call({...payload,...signed(customer.email),amountMinor:2000})).json()).status,'rejected');

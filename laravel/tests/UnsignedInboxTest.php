@@ -23,7 +23,7 @@ final class UnsignedInboxTest extends TestCase
         $disk = Storage::fake('local');
         $inbox = new UnsignedInbox();
         $row = ['email' => 'client@example.test','customerId' => '123','invoiceNumber' => 'INV-321','amountMinor' => 1600,'currency' => 'USD'];
-        $inbox->accept($row + ['validatedCode' => 'ignore','admin' => true]);
+        $inbox->accept($row + ['validatedCode' => 'ignore','admin' => true,'authenticated' => true]);
         $inbox->accept(array_reverse($row));
         $records = $inbox->records();
         self::assertCount(1, $records);
@@ -70,7 +70,10 @@ final class UnsignedInboxTest extends TestCase
             ->assertStatus(202)->assertExactJson(['status' => 'unverified']);
         $this->postJson($path, ['email' => 'small@example.test', 'amountMinor' => 1, 'currency' => 'USD'])
             ->assertStatus(202)->assertExactJson(['status' => 'unverified']);
-        self::assertSame(4, $db->writes);
+        config(['campaign.intake' => true, 'campaign.email_owner' => 'app', 'campaign.mail_suppressed' => true,
+            'campaign.upmind_key' => bin2hex(random_bytes(32))]);
+        $this->postJson($path, ['purpose' => 'customer_sync','email' => 'spoof@example.test'])->assertStatus(401);
+        self::assertSame(5, $db->writes);
         self::assertSame('contact@example.test', (new UnsignedInbox())->records()[1]['email']);
     }
 

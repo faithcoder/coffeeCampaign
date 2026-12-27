@@ -17,6 +17,12 @@ final class UpmindTest extends TestCase
         Http::preventStrayRequests();
     }
 
+    public function testInvoiceSubmissionIsPostOnly(): void
+    {
+        $this->getJson('/api/integrations/upmind/v2/rule')->assertNotFound();
+        $this->getJson('/api/integrations/upmind/v2/vouchers')->assertStatus(405);
+    }
+
     public function testRequiresConfirmation(): void
     {
         config(['campaign.mail_suppressed' => false]);

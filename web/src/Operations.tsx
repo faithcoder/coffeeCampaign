@@ -11,14 +11,15 @@ export function Integrations({api}:{api:Api}){
   <h2>Upmind v{data.apiVersion??1}</h2>
   <p style={{overflowWrap:'anywhere'}}>POST {data.apiVersion===2?'/api/integrations/upmind/v2/vouchers':'/api/integrations/upmind/vouchers'}</p>
   {data.submissions&&<section style={{overflowWrap:'anywhere'}}>
-   <h3>Unsigned submissions · {data.unsignedEnabled?'Open':'Closed'}</h3>
+   <h3>Customer submissions</h3>
+   <p>Signed sync · {data.configured?'Enabled':'Disabled'} &nbsp; / &nbsp; Unsigned submissions · {data.unsignedEnabled?'Open':'Closed'}</p>
 
-   <p>No minimum payment. Only an email address is required. Anyone can submit while open.</p>
+   <p>Customer sync requires an email and has no payment minimum. Anyone can send unsigned records while that inbox is open.</p>
    <p>Verify the sender in Upmind. Entries expire after seven days and never issue vouchers.</p>
    {data.submissions.length>0&&<label>Search submissions<input type="search" value={query} placeholder="Customer, email, phone or invoice" onChange={e=>{search(e.target.value);show(10)}}/></label>}
-   {!rows.length&&<p>{query?'No matching submissions.':'No unsigned submissions in the last seven days.'}</p>}
+   {!rows.length&&<p>{query?'No matching submissions.':'No submissions in the last seven days.'}</p>}
    {rows.slice(0,limit).map((r:any)=><details key={JSON.stringify(r)}>
-    <summary>{date(new Date(r.received*1000).toISOString(),true)} · {r.customerName||r.email} · {r.invoiceNumber||'No invoice'}</summary>
+    <summary>{r.authenticated===true?'Signature verified':'Unverified'} · {date(new Date(r.received*1000).toISOString(),true)} · {r.customerName||r.email} · {r.invoiceNumber||'No invoice'}</summary>
     <Facts items={[[ 'Customer ID',r.customerId],['Email',r.email],['Phone',r.phone],['Invoice',r.invoiceNumber],['Amount in minor units',r.amountMinor==null?null:r.amountMinor+' '+r.currency],['Reported status',r.paymentStatus],['Payment time',r.paidAt]]}/>
    </details>)}
    {rows.length>limit&&<button className="secondary" onClick={()=>show(limit+10)}>Show more</button>}

@@ -29,7 +29,6 @@ Route::middleware(CampaignTest::class)->group(function (): void {
 });
 
 Route::middleware(CampaignTest::class)->group(function (): void {
-    Route::get('/integrations/upmind/v2/rule', [InvoiceController::class, 'rule'])->name('invoice.rule');
     Route::post('/integrations/upmind/v2/vouchers', [InvoiceController::class, 'receive'])->name('invoice.paid');
     Route::post('/integrations/upmind/vouchers', [InvoiceController::class, 'receive'])->name('invoice.receive');
 

@@ -24,7 +24,7 @@ final class UnsignedInbox
             && !$request->headers->has('X-Upmind-Timestamp');
     }
 
-    public function accept(array $body): void
+    public function accept(array $body, bool $signed = false): void
     {
         $data = validator($body, [
             'email' => 'required|string|email:filter|max:254',
@@ -37,6 +37,10 @@ final class UnsignedInbox
             'paymentStatus' => 'sometimes|string|max:32',
             'paidAt' => 'sometimes|string|date_format:Y-m-d\TH:i:s\Z',
         ])->validate();
+        // Only server-side signature verification may set this field.
+        if ($signed) {
+            $data['authenticated'] = true;
+        }
         ksort($data);
         $this->records($data);
     }
