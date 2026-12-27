@@ -7,6 +7,7 @@ namespace App\Http\Middleware;
 use App\Services\Auth\Access;
 use App\Services\Auth\ClientAddress;
 use App\Services\CampaignSchema;
+use App\Services\Campaigns\UnsignedInbox;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -27,7 +28,7 @@ final class CampaignTest
         if ($request->routeIs('invoice.receive') && !app()->environment(['local', 'testing'])) {
             Access::reject(503, 'not_configured', 'Use the signed v2 invoice endpoint.');
         }
-        $enabled = config($inbound ? 'campaign.intake' : 'campaign.auth');
+        $enabled = config($inbound ? 'campaign.intake' : 'campaign.auth') === true || UnsignedInbox::handles($request);
         if ($enabled !== true || config('app.debug')
             || !in_array(config('campaign.email_owner'), ['app','upmind'], true)
             || (CampaignSchema::connection()['database'] ?? null) === 'restored'

@@ -7,6 +7,7 @@ namespace App\Http\Controllers;
 use App\Services\Admin\AuditDetail;
 use App\Services\Auth\Access;
 use App\Services\Campaigns\InvoiceIntake;
+use App\Services\Campaigns\UnsignedInbox;
 use App\Services\Campaigns\Upmind;
 use App\Services\Campaigns\VoucherIssuer;
 use App\Models\Campaign;
@@ -39,8 +40,12 @@ final class InvoiceController
         return response()->json($issuer->resend($id, $request->user()->id, $data));
     }
 
-    public function receive(Request $request, InvoiceIntake $intake): JsonResponse
+    public function receive(Request $request, InvoiceIntake $intake, UnsignedInbox $inbox): JsonResponse
     {
+        if (UnsignedInbox::handles($request)) {
+            return $this->submit($request, $inbox);
+        }
+
         $start = hrtime(true);
         $status = 503;
         try {
@@ -83,7 +88,22 @@ final class InvoiceController
         return response()->json($intake->decide($request->user()->id, $id, $data['decision'], $data['reason']));
     }
 
-    public function activity(): JsonResponse
+    private function submit(Request $request, UnsignedInbox $inbox): JsonResponse
+    {
+        Access::limit('unsigned:'.$request->attributes->get('campaign_ip'), 30, 60);
+        if (!$request->isJson() || strlen($request->getContent()) > 8192 || $request->query->count()) {
+            Access::reject(400, 'invalid_request', 'Send a JSON object of at most 8 KB without query parameters.');
+        }
+        $body = json_decode($request->getContent(), true, 8);
+        if (!is_array($body) || array_is_list($body)) {
+            Access::reject(400, 'invalid_request', 'Send a JSON object.');
+        }
+        Access::limit('unsigned-total', 120, 60);
+        $inbox->accept($body);
+        return response()->json(['status' => 'unverified'], 202);
+    }
+
+    public function activity(Request $request, UnsignedInbox $inbox): JsonResponse
     {
         $events = DB::table('audit_events')->where('action', 'upmind.request')
             ->orderByDesc('created_at')->orderByDesc('id')->limit(30)->get(['id','created_at','detail']);
@@ -92,6 +112,8 @@ final class InvoiceController
             $event->created_at = \Carbon\CarbonImmutable::parse($event->created_at, 'UTC')->toISOString();
         }
         return response()->json([
+            'unsignedEnabled' => UnsignedInbox::enabled(),
+            'submissions' => $request->user()->superUser ? $inbox->records() : null,
             'configured' => config('campaign.intake') === true,
             'apiVersion' => 2, 'webhook' => config('campaign.callback_enabled') === true,
             'minimumMinor' => Campaign::issuing()->where('auto_slot', 1)->value('minimum_usd_cents'),

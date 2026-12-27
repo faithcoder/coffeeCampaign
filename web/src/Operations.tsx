@@ -3,12 +3,28 @@ import {type Api,clean,date,money} from './AdminShared';
 import {AdminTable,Facts,Modal} from './AdminTable';
 
 export function Integrations({api}:{api:Api}){
- const [data,set]=useState<any>(),[error,fail]=useState('');
+ const [data,set]=useState<any>(),[error,fail]=useState(''),[query,search]=useState(''),[limit,show]=useState(10);
  useEffect(()=>{api('/admin/integrations').then(set).catch(e=>fail(e.message))},[api]);
  if(!data)return <p role="status">{error||'Loading integration status…'}</p>;
+ const rows=(data.submissions??[]).filter((r:any)=>[r.customerName,r.email,r.phone,r.customerId,r.invoiceNumber].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
  return <div className="panel padded">
   <h2>Upmind v{data.apiVersion??1}</h2>
-  <Facts items={[[ 'Workspace','Test only'],['Issuance',data.apiVersion===2?'POST /api/integrations/upmind/v2/vouchers':'POST /api/integrations/upmind/vouchers'],['Invoice intake',data.configured?'Enabled':'Disabled'],['Eligibility',data.apiVersion===2?(data.minimumMinor==null?'No active campaign':'Above USD '+(data.minimumMinor/100).toFixed(2)):'Upmind verifies payment above USD 15'],['Voucher email',data.voucherEmailOwner==='app'?'Campaign app':'Upmind'],['Redemption webhook',data.webhook?'HTTPS for new invoices':'Local simulation']]}/>
+  <p style={{overflowWrap:'anywhere'}}>POST {data.apiVersion===2?'/api/integrations/upmind/v2/vouchers':'/api/integrations/upmind/vouchers'}</p>
+  {data.submissions&&<section style={{overflowWrap:'anywhere'}}>
+   <h3>Unsigned submissions · {data.unsignedEnabled?'Open':'Closed'}</h3>
+
+   <p>No minimum payment. Only an email address is required. Anyone can submit while open.</p>
+   <p>Verify the sender in Upmind. Entries expire after seven days and never issue vouchers.</p>
+   {data.submissions.length>0&&<label>Search submissions<input type="search" value={query} placeholder="Customer, email, phone or invoice" onChange={e=>{search(e.target.value);show(10)}}/></label>}
+   {!rows.length&&<p>{query?'No matching submissions.':'No unsigned submissions in the last seven days.'}</p>}
+   {rows.slice(0,limit).map((r:any)=><details key={JSON.stringify(r)}>
+    <summary>{date(new Date(r.received*1000).toISOString(),true)} · {r.customerName||r.email} · {r.invoiceNumber||'No invoice'}</summary>
+    <Facts items={[[ 'Customer ID',r.customerId],['Email',r.email],['Phone',r.phone],['Invoice',r.invoiceNumber],['Amount in minor units',r.amountMinor==null?null:r.amountMinor+' '+r.currency],['Reported status',r.paymentStatus],['Payment time',r.paidAt]]}/>
+   </details>)}
+   {rows.length>limit&&<button className="secondary" onClick={()=>show(limit+10)}>Show more</button>}
+  </section>}
+  <h3>Voucher issuance</h3>
+  <Facts items={[[ 'Workspace','Test only'],['Signed invoice intake',data.configured?'Enabled':'Disabled'],['Voucher email',data.voucherEmailOwner==='app'?'Campaign app':'Upmind'],['Redemption webhook',data.webhook?'HTTPS for new invoices':'Local simulation']]}/>
   <h3>Recent issuance requests</h3><p>View webhook attempts and retries under Deliveries.</p>
   {data.events.map((r:any)=><p key={r.id}>{date(r.created_at,true)} · HTTP {r.detail.status} · {clean(r.detail.result)} · {r.detail.elapsedMs} ms</p>)}
   {!data.events.length&&<p>No issuance requests recorded yet.</p>}

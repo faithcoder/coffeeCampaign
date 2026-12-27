@@ -22,6 +22,7 @@ return [
     'callback_enabled' => env('UPMIND_WEBHOOK_ENABLED', false),
     'callback_key' => env('UPMIND_WEBHOOK_SECRET'),
     'callback_url' => env('UPMIND_WEBHOOK_URL'),
+    'unsigned_inbox' => env('UPMIND_UNSIGNED_INBOX', false),
     'intake' => env('INVOICE_INTAKE_ENABLED', false),
     'review' => env('TEST_UPMIND_REVIEW_ONLY', false),
     'email_owner' => env('TEST_VOUCHER_EMAIL_OWNER', 'upmind'),
