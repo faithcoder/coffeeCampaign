@@ -4,12 +4,22 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers;
 
+use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 final class FrontendController
 {
     private const TYPES = ['js' => 'text/javascript', 'css' => 'text/css', 'woff2' => 'font/woff2'];
+
+    public function dashboard(Request $request): Response
+    {
+        $query = $request->getQueryString();
+        return response('', 302, [
+            'Location' => '/'.($query ? '?'.$query : ''),
+            'Cache-Control' => 'private, no-store',
+        ]);
+    }
 
     public function page(): Response
     {

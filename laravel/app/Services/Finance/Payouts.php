@@ -101,7 +101,7 @@ final class Payouts
                     ->where(['i.batch_id' => $id, 'u.role' => 'partner'])->distinct()->get(['u.id', 'u.email']);
                 foreach ($recipients as $recipient) {
                     $this->outbox->message("statement:$id:$recipient->id", 'payout_statement', $recipient->email, [
-                        'url' => rtrim(config('app.url'), '/').'/dashboard',
+                        'url' => rtrim(config('app.url'), '/').'/partner',
                     ]);
                 }
                 Access::audit($actor, 'payout.record_test_payment', $id, ['reason' => $data['reason'], 'transferDate' => $date]);

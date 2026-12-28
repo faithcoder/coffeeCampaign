@@ -15,7 +15,7 @@ final class Reminders
 
     public function queue(): int
     {
-        $url = rtrim(config('app.url'), '/').'/dashboard';
+        $url = rtrim(config('app.url'), '/').'/';
         $due = DB::table('vouchers as v')->join('users as u', 'u.id', '=', 'v.user_id')
             ->where('v.state', 'available')->whereRaw('v.expires_at>UTC_TIMESTAMP(3) AND v.expires_at<=UTC_TIMESTAMP(3)+INTERVAL 24 HOUR')
             ->whereRaw("NOT EXISTS (SELECT 1 FROM delivery_outbox WHERE delivery_key=CONCAT('expiry:',v.id))")

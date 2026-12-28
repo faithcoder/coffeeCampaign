@@ -6,7 +6,8 @@ use App\Http\Controllers\FrontendController;
 use Illuminate\Support\Facades\Route;
 
 // Avoid Laravel web sessions. The campaign API owns the session and CSRF lifecycle.
-foreach (['/', '/dashboard', '/staff', '/superass', '/partner', '/r/{code}', '/invite/{token}'] as $path) {
+Route::get('/dashboard', [FrontendController::class, 'dashboard']);
+foreach (['/', '/staff', '/superass', '/partner', '/r/{code}', '/invite/{token}'] as $path) {
     Route::get($path, [FrontendController::class, 'page']);
 }
 Route::get('/assets/{file}', [FrontendController::class, 'asset'])

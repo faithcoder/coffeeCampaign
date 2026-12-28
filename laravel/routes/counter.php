@@ -25,6 +25,8 @@ Route::prefix('admin')->middleware(CampaignAccess::class.':admin,counter')->grou
     Route::get('/partner-memberships', [TeamController::class,'members']);
     Route::post('/partner-memberships/{action}', [TeamController::class,'membership'])->whereIn('action', ['manager','remove']);
 });
+Route::post('/admin/partner-memberships/phone', [TeamController::class, 'phone'])
+    ->middleware(CampaignAccess::class.':staff,counter');
 Route::middleware(CampaignAccess::class.':branch,counter')->group(function (): void {
     Route::get('/outlets', [BranchController::class,'index']);
     Route::get('/managed-outlets', [BranchController::class,'index']);

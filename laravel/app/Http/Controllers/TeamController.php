@@ -29,7 +29,9 @@ final class TeamController
         return response()->json(DB::table('memberships as m')->join('users as u', 'u.id', '=', 'm.user_id')
             ->join('outlets as o', 'o.id', '=', 'm.outlet_id')->join('partners as p', 'p.id', '=', 'o.partner_id')
             ->where('o.archived', 0)->orderBy('u.email')->orderBy('o.name')
-            ->get(['m.manages_business','u.id as user_id','u.email','u.name','o.id as outlet_id','o.name as outlet_name','p.name as partner_name']));
+            ->get([DB::raw('IF(o.active AND o.phone_verified, o.phone, NULL) AS shop_phone'),
+                DB::raw("(SELECT GROUP_CONCAT(value ORDER BY value) FROM contacts WHERE user_id=u.id AND kind='phone') AS login_phones"),
+                'm.manages_business','u.id as user_id','u.email','u.name','o.id as outlet_id','o.name as outlet_name','p.name as partner_name']));
     }
 
     public function invite(Request $request): JsonResponse
@@ -46,6 +48,19 @@ final class TeamController
     {
         $reason = $action === 'revoke' ? $request->validate(['reason' => 'required|string|min:3|max:255'])['reason'] : null;
         return response()->json($this->team->change($request->user()->id, $id, $action, $reason));
+    }
+
+    public function phone(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'userId' => 'required|uuid',
+            'outletId' => 'required|uuid',
+            'phone' => ['required', 'string', 'regex:/^\+8801[3-9][0-9]{8}$/D'],
+            'link' => 'required|boolean:strict',
+            'confirmed' => 'required|boolean:strict|accepted',
+        ]);
+        $this->team->loginPhone($request->user()->id, $data);
+        return response()->json(['linked' => $data['link']]);
     }
 
     public function membership(Request $request, string $action): JsonResponse

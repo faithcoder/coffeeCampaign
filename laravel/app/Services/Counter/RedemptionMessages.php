@@ -61,7 +61,7 @@ final class RedemptionMessages
         }
         $email = DB::table('users')->where('id', $voucher->user_id)->value('email');
         $this->outbox->message('success:'.$redemption->id, 'redemption_success', $email, [
-            'amount' => $discount, 'url' => rtrim(config('app.url'), '/').'/dashboard?receipt='.$redemption->id,
+            'amount' => $discount, 'url' => rtrim(config('app.url'), '/').'/?receipt='.$redemption->id,
         ]);
     }
 }

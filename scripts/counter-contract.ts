@@ -40,6 +40,28 @@ try {
   await expectHttp(409, business, cashier, rename);
   await db.execute('UPDATE outlets SET phone=?,phone_verified=1 WHERE id=?', ['+8801700000001', outletId]);
 
+  const phonePath = '/admin/partner-memberships/phone';
+  const phoneLink = { userId: cashier.id, outletId, phone: '+8801700000001', link: true, confirmed: true };
+  await expectHttp(403, phonePath, outsider, phoneLink);
+  await expectHttp(409, phonePath, admin, { ...phoneLink, phone: '+8801700000002' });
+  await expectHttp(200, phonePath, admin, phoneLink);
+  const members = await (await expectHttp(200, '/admin/partner-memberships', admin)).json();
+  assert.equal(
+    members.find((member: { user_id: string }) => member.user_id === cashier.id).login_phones,
+    phoneLink.phone,
+  );
+  for (const contact of [cashier.email, phoneLink.phone]) {
+    const { challengeId } = await (
+      await expectHttp(200, '/auth/request', undefined, { contact, portal: 'partner' })
+    ).json();
+    const [otp] = await rows(db, 'SELECT kind,payload FROM delivery_outbox WHERE delivery_key=?', [
+      `otp:${challengeId}`,
+    ]);
+    assert.equal(otp.kind, contact === cashier.email ? 'email' : 'sms');
+    assert.equal(otp.payload.to, contact);
+    await expectHttp(200, '/auth/verify', undefined, { challengeId, code: otp.payload.code });
+  }
+  await expectHttp(200, phonePath, admin, { ...phoneLink, link: false });
   const payload = {
     ...signed(customer.email),
     customerId: '000123',

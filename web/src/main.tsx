@@ -148,7 +148,7 @@ function App() {
     if (id && session.user.role !== 'admin') {
       try {
         setSuccess(await api(`/history/${encodeURIComponent(id)}/receipt-link`));
-        window.history.replaceState(null, '', '/dashboard');
+        window.history.replaceState(null, '', session.user.role === 'partner' ? '/partner' : '/');
       } catch (e) {
         setError((e as Error).message);
       }
@@ -172,7 +172,7 @@ function App() {
   const demoSelected = showDemo && email.trim().toLowerCase() === demoEmail;
   async function enterDemo() {
     await api('/auth/local-admin', { email: demoEmail });
-    window.history.replaceState(null, '', '/dashboard');
+    window.history.replaceState(null, '', '/staff');
     setEmail('');
     setCode('');
     setMfaCode('');
@@ -236,7 +236,7 @@ function App() {
       null,
       '',
       user?.role === 'customer'
-        ? '/dashboard'
+        ? '/'
         : user?.superUser
           ? '/superass'
           : user?.role === 'partner'
@@ -313,9 +313,13 @@ function App() {
             <section className="login">
               <h2>{partner ? 'Partner sign-in' : staff ? 'Administrator sign-in' : 'Find your vouchers'}</h2>
               <p>
-                {staff || partner
-                  ? 'Use your registered account.'
-                  : 'Use your invoice email or verified mobile number.'}
+                {partner
+                  ? location.pathname.startsWith('/invite/')
+                    ? 'Use your invitation email.'
+                    : 'Use your partner email or linked mobile number. Shop alerts and sign-in are set up separately.'
+                  : staff
+                    ? 'Use your registered account.'
+                    : 'Use your invoice email or verified mobile number.'}
               </p>
               <form
                 onSubmit={(e) => {
@@ -325,6 +329,7 @@ function App() {
                     if (!challenge) {
                       const result = await api('/auth/request', {
                         contact: email,
+                        ...(partner ? { portal: 'partner' } : {}),
                         ...(location.pathname.startsWith('/invite/')
                           ? { invitationToken: location.pathname.slice(8) }
                           : {}),
@@ -334,7 +339,7 @@ function App() {
                     } else {
                       await api('/auth/verify', { challengeId: challenge, code, mfaCode });
                       if (location.pathname.startsWith('/invite/'))
-                        window.history.replaceState(null, '', '/dashboard');
+                        window.history.replaceState(null, '', '/partner');
                       await refresh();
                     }
                   });

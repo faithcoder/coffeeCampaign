@@ -152,8 +152,8 @@ export function OutletEditor({
           : 'No verified shop contact. Informational redemption SMS is unavailable.'}
       </p>
       <p>
-        A new contact must be verified before it replaces the current number. Test messages stay in the local
-        inbox.
+        Verification enables redemption alerts. For partner login, link a personal number under Team access or
+        verify it in Profile → Phone sign-in settings.
       </p>
       <form
         onSubmit={(e) => {

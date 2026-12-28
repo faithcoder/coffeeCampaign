@@ -21,7 +21,7 @@ final class SignIn
     ) {
     }
 
-    public function issue(string $contact, ?string $invitation, string $ip): array
+    public function issue(string $contact, ?string $invitation, string $ip, bool $partner = false): array
     {
         $email = str_contains($contact, '@');
         $contact = $email ? strtolower($contact) : Contacts::phone($contact);
@@ -31,7 +31,7 @@ final class SignIn
         Access::limit('otp:ip:'.$ip, 10);
         Access::limit('otp:contact:'.$contact, 1, 60);
         $id = Str::uuid()->toString();
-        DB::transaction(function () use ($contact, $email, $invitation, $id) {
+        DB::transaction(function () use ($contact, $email, $invitation, $id, $partner) {
             if ($contact === Access::OWNER) {
                 return;
             }
@@ -43,12 +43,12 @@ final class SignIn
                 }
             } elseif (!$email) {
                 $account = $this->contacts->phoneAccount($contact);
-                if (!$account) {
+                if (!$account || ($partner && !CampaignUser::whereKey($account['id'])->where('role', 'partner')->exists())) {
                     return;
                 }
             } else {
                 $user = CampaignUser::where('email', $contact)->first();
-                if (!$user || ($user->role === 'admin' && !Access::otpOnly($contact)
+                if (!$user || ($partner && $user->role !== 'partner') || ($user->role === 'admin' && !Access::otpOnly($contact)
                     && !DB::table('admin_mfa')->where('user_id', $user->id)->exists())) {
                     return;
                 }

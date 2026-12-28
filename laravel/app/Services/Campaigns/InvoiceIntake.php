@@ -121,7 +121,7 @@ final class InvoiceIntake
             return [$existing ? 200 : 201, [
                 'status' => $existing ? 'already_issued' : 'issued','invoiceNumber' => $number,
                 'voucher' => ['offer' => $voucher->offer,'expiresAt' => CarbonImmutable::parse($voucher->expires_at, 'UTC')->format('Y-m-d\TH:i:s.v\Z')],
-                'loginUrl' => rtrim(config('app.url'), '/').'/dashboard',
+                'loginUrl' => rtrim(config('app.url'), '/').'/',
             ]];
         }, 3);
     }

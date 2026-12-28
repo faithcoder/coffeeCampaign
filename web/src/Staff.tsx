@@ -23,7 +23,10 @@ export function Staff({
         <div className="directoryTop">
           <div>
             <h2>Administrators</h2>
-            <p>Manage sign-in access to the campaign dashboard.</p>
+            <p>
+              Administrators sign in at /staff with full dashboard access. Manage partner accounts in Partners
+              → Team access.
+            </p>
           </div>
           <button
             type="button"
@@ -104,6 +107,7 @@ type Member = {
   canReset: boolean;
 };
 function Directory({ api, revision }: { api: Api; revision: number }) {
+  const [reload, setReload] = useState(0);
   const [search, setSearch] = useState(''),
     [loading, setLoading] = useState(true);
   const [action, setAction] = useState<'email' | 'remove' | 'password'>('password');
@@ -134,10 +138,21 @@ function Directory({ api, revision }: { api: Api; revision: number }) {
     return () => {
       current = false;
     };
-  }, [api, revision]);
+  }, [api, revision, reload]);
   const filtered = users.filter((u) => u.email.toLowerCase().includes(search.trim().toLowerCase()));
   return (
     <div className="staffList">
+      <button
+        type="button"
+        className="quiet"
+        disabled={loading || busy}
+        onClick={() => {
+          setMessage('');
+          setReload((n) => n + 1);
+        }}
+      >
+        Refresh list
+      </button>
       <div className="directorySearch">
         <input
           type="search"

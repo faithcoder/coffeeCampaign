@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Counter;
 
 use App\Services\Auth\Access;
+use App\Services\Auth\Contacts;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -70,6 +71,47 @@ final class Team
             Access::audit($actor, $resend ? 'partner.resent' : 'partner.link', $id);
             return $resend ? ['status' => 'queued'] : compact('url');
         });
+    }
+
+    public function loginPhone(string $actor, array $data): void
+    {
+        DB::transaction(function () use ($actor, $data) {
+            $user = $data['userId'];
+            $branch = $data['outletId'];
+            $phone = $data['phone'];
+            $member = DB::table('memberships as m')->join('outlets as o', 'm.outlet_id', '=', 'o.id')
+                ->join('users as u', 'm.user_id', '=', 'u.id')
+                ->where('m.user_id', $user)->where('m.outlet_id', $branch)
+                ->where('u.role', 'partner')->where('o.archived', 0)
+                ->lockForUpdate()->first(['o.phone', 'o.active', 'o.phone_verified']);
+            if (!$member) {
+                Access::reject(409, 'missing', 'Branch membership changed. Reload the team.');
+            }
+            $contacts = DB::table('contacts')->where(['user_id' => $user, 'kind' => 'phone']);
+            if ($data['link']) {
+                if (!$member->active || !$member->phone_verified || $member->phone !== $phone) {
+                    Access::reject(409, 'changed', 'Verify the current branch number first.');
+                }
+                if ($contacts->lockForUpdate()->first()) {
+                    Access::reject(409, 'linked', 'Review the existing login number before linking another.');
+                }
+                $service = app(Contacts::class);
+                $account = $service->phoneAccount($phone);
+                if ($account || !$service->bind($user, 'phone', $phone)) {
+                    Access::reject(409, 'taken', 'This number is already associated with another account.');
+                }
+            } else {
+                if (!$contacts->where('value', $phone)->delete()) {
+                    Access::reject(409, 'changed', 'Number already unlinked.');
+                }
+                DB::table('sessions')->where(['user_id' => $user, 'auth_channel' => 'phone'])->delete();
+            }
+            DB::table('otp_challenges')->where('email', $phone)->whereNull('consumed_at')
+                ->update(['consumed_at' => DB::raw('UTC_TIMESTAMP(3)')]);
+            Access::audit($actor, $data['link'] ? 'partner.phone_linked' : 'partner.phone_unlinked', $user, [
+                'outletId' => $branch, 'lastFour' => substr($phone, -4),
+            ]);
+        }, 3);
     }
 
     public function membership(string $actor, string $action, array $data): void

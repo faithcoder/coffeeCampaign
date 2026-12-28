@@ -18,6 +18,7 @@ final class AuthController
     public function issue(Request $request, SignIn $signIn): JsonResponse
     {
         $data = $request->validate([
+            'portal' => 'sometimes|string|in:partner',
             'contact' => 'required_without:email|string|max:254',
             'email' => 'required_without:contact|string|max:254',
             'invitationToken' => ['sometimes','string','regex:/^[a-f0-9]{64}$/D'],
@@ -25,7 +26,8 @@ final class AuthController
         return response()->json($signIn->issue(
             $data['contact'] ?? $data['email'],
             $data['invitationToken'] ?? null,
-            $request->attributes->get('campaign_ip')
+            $request->attributes->get('campaign_ip'),
+            isset($data['portal'])
         ));
     }
 

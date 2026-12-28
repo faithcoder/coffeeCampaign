@@ -24,6 +24,7 @@ Run owner setup once. It generates a reusable password for abdullah.alarif@hosti
 
 - Open /superass and submit the owner email and password. The owner signs in with a password only. Keep this unique generated password in a password manager.
 - Use Settings → Add Users within 15 minutes of sign-in to create administrators with individual passwords of 12–128 characters. They sign in at /staff. Existing OTP staff accounts can select Use a verification code. The seeded demo exception does not affect owner authentication.
+- Verifying a shop contact enables alerts. In Partners → Team access → Branch access, select an existing member and link the verified number only if it is their personal mobile. The number grants access to all their assigned branches. Unlink it before reassigning it. Changing the shop alert number does not change a personal login. Partners can also sign in by email and verify a personal number in Profile → Phone sign-in settings.
 - Customers use / and partners use /partner. Partners → Team access shows invitation status and expiry. Copy or resend a pending link within 48 hours. The recipient must verify the invited email.
 - Verify /api/ready after migration. Leave LOCAL_DEMO_ADMIN=false on Enhance.
 
@@ -68,7 +69,7 @@ Open http://127.0.0.1:3001. The server is bound to loopback only.
 - Test branch PIN: `246810`
 - Submit the sign-in form, then run `npm run inbox` in a local terminal to read the fictional OTP. This command drains pending jobs to the private local Test inbox.
 - Admin: `admin@example.test`; configure MFA first with `node --import tsx scripts/provision-admin.ts admin@example.test`. Import the URI in the resulting private onboarding file into an authenticator and remove that file. Admin sign-in requires both the email OTP and authenticator code.
-- `/r/DEMO-1-1` preselects the fictional Garden Coffee Dhanmondi branch across sign-in. `/dashboard` opens the app.
+- `/r/DEMO-1-1` preselects the fictional Garden Coffee Dhanmondi branch across sign-in. Laravel redirects older `/dashboard` links to `/` with receipt parameters intact.
 
 ## Setup
 

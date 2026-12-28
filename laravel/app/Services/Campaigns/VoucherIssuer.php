@@ -163,7 +163,7 @@ final class VoucherIssuer
 
     public function notify(object $invoice, object $voucher, bool $manual, ?string $phone = null, ?string $resend = null): void
     {
-        $url = rtrim(config('app.url'), '/').'/dashboard';
+        $url = rtrim(config('app.url'), '/').'/';
         $expires = CarbonImmutable::parse($voucher->expires_at, 'UTC')->setTimezone('Asia/Dhaka');
         $expiry = $expires->format('j F Y, H:i');
         $templates = app(\App\Services\Delivery\Templates::class);

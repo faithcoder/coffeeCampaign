@@ -13,6 +13,8 @@ export function PartnerInvitations({ api }: { api: Api }) {
     name: string;
     email: string;
     manages_business: number;
+    shop_phone: string | null;
+    login_phones: string | null;
   };
   const [focus, setFocus] = useState<(Invitation & { invite: true }) | (Member & { invite?: false }) | null>(
     null,
@@ -27,6 +29,19 @@ export function PartnerInvitations({ api }: { api: Api }) {
     [error, setError] = useState(''),
     [status, setStatus] = useState(''),
     [busy, setBusy] = useState(false);
+  function loginPhone(member: Member, phone: string, link: boolean) {
+    const warning = link
+      ? `Is ${phone} personal to ${member.email}? It will grant access to all their branches, even if the shop contact changes. Never link a shared phone.`
+      : `Remove ${phone} from ${member.email} and end their mobile sessions?`;
+    if (window.confirm(warning))
+      void action(
+        '/admin/partner-memberships/phone',
+        { userId: member.user_id, outletId: member.outlet_id, phone, link, confirmed: true },
+        link
+          ? 'Partner can sign in by mobile or email.'
+          : 'Mobile sign-in removed. Email sign-in remains available.',
+      );
+  }
   async function refresh() {
     const [o, i, m] = await Promise.all([
       api('/admin/partner-outlets'),
@@ -193,6 +208,43 @@ export function PartnerInvitations({ api }: { api: Api }) {
               focus.invite ? ['Expires', date(focus.expires_at, true)] : ['Branch', focus.outlet_name],
             ]}
           />
+          {!focus.invite && (
+            <div className="summary wrap">
+              <h3>Partner sign-in</h3>
+              <p>Email · {focus.email}</p>
+              {focus.login_phones ? (
+                focus.login_phones.split(',').map((phone) => (
+                  <div key={phone}>
+                    <p>Mobile · {phone}</p>
+                    <button
+                      type="button"
+                      className="quiet"
+                      disabled={busy}
+                      onClick={() => loginPhone(focus, phone, false)}
+                    >
+                      Unlink {phone}
+                    </button>
+                  </div>
+                ))
+              ) : focus.shop_phone ? (
+                <>
+                  <p>Only link a personal number. It grants access to every branch assigned to this user.</p>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => loginPhone(focus, focus.shop_phone!, true)}
+                  >
+                    Link {focus.shop_phone} for login
+                  </button>
+                </>
+              ) : (
+                <p>
+                  No linked mobile. Sign in by email and verify a personal number in Profile → Phone sign-in
+                  settings.
+                </p>
+              )}
+            </div>
+          )}
           {(!focus.invite || focus.state === 'pending') && (
             <>
               <label>

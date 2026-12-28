@@ -26,7 +26,7 @@ final class Templates
     private const EXAMPLE = [
         'invoice' => 'INV-204518', 'email' => 'demo@example.test', 'offer' => 'BDT 500 off',
         'expiry' => '14 January 2027, 18:00', 'code' => '000000', 'name' => 'Demo Customer', 'phone' => '01700000000',
-        'posCode' => 'HC-7K4M', 'amount' => '400.00', 'url' => 'https://example.test/dashboard',
+        'posCode' => 'HC-7K4M', 'amount' => '400.00', 'url' => 'https://example.test/',
     ];
 
     private function definition(string $name): array

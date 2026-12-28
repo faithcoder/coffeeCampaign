@@ -108,7 +108,7 @@ export function TestInbox({ api }: { api: Api }) {
           <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
             {selected.message || 'No preview available.'}
           </pre>
-          {selected.template === 'ready_voucher' && <a href="/dashboard">Open dashboard</a>}
+          {selected.template === 'ready_voucher' && <a href="/">Open dashboard</a>}
         </Modal>
       )}
     </div>

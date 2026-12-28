@@ -9,7 +9,9 @@ final class ProbeTest extends TestCase
     public function testViteEntryHasFreshNonceAndCannotBeCached(): void
     {
         $previous = null;
-        foreach (['/', '/dashboard', '/staff', '/partner'] as $path) {
+        $this->get('/dashboard')->assertStatus(302)->assertHeader('Location', '/');
+        $this->get('/dashboard?receipt=abc')->assertStatus(302)->assertHeader('Location', '/?receipt=abc');
+        foreach (['/', '/staff', '/partner'] as $path) {
             $response = $this->get($path)->assertOk();
             self::assertStringContainsString('no-store', $response->headers->get('Cache-Control'));
             self::assertSame(1, preg_match('~<script nonce="([A-Za-z0-9+/]{32})"[^>]+src="/assets/index-[A-Za-z0-9_-]+[.]js"~', $response->getContent(), $matches));

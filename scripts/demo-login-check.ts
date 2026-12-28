@@ -93,7 +93,7 @@ try {
             .click();
           const dialog = page.getByRole('dialog');
           await expect(dialog).toContainText(/Coupon code: HC-[A-Z0-9]{4,}/);
-          await expect(dialog.getByRole('link')).toHaveAttribute('href', '/dashboard');
+          await expect(dialog.getByRole('link')).toHaveAttribute('href', '/');
           await dialog.getByLabel('Close dialog').click();
         }
         if (name === 'Vouchers') {
