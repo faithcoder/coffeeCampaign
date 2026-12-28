@@ -462,3 +462,5 @@ Settings → Add Users again lists administrators only. The super admin can remo
 Partner statements use a responsive table with filtered totals and a detail dialog. The dialog includes billing, settlement, receipt status and receipt upload. Closing it retains the current filters and page. The customer redemption list remains unchanged.
 
 Verified role boundaries and removal in isolated MariaDB, plus Chromium coverage for filtered statements, the transfer date, popup reference, close behavior and layout at 320, 390, 768 and 1280 pixels.
+
+Updated egulias/email-validator from 4.0.5 to 4.0.7 following the CI audit. Composer audit, 92 PHP tests and the isolated MariaDB restore and browser suite passed again.
