@@ -65,6 +65,12 @@ final class AuthController
     {
         $user = $sessions->current($request);
         $data = $user->only(['id','name','email','role','staffAccess','superUser','localInbox']);
+        if ($user->directoryBranches) {
+            $data['directoryOnly'] = !DB::table('memberships')->where('user_id', $user->id)->exists();
+            if (str_starts_with($user->email, 'tel:')) {
+                $data['email'] = '';
+            }
+        }
         if ($user->role === 'customer') {
             $phone = DB::table('vouchers as v')->join('invoice_requests as i', 'i.id', '=', 'v.request_id')
                 ->where('v.user_id', $user->id)->where('i.phone_unverified', '<>', '')

@@ -28,7 +28,7 @@ function loginPhone(
       { userId: member.user_id, outletId: member.outlet_id, phone, link, confirmed: true },
       link
         ? 'Partner can sign in by mobile or email.'
-        : 'Mobile sign-in removed. Email sign-in remains available.',
+        : 'Personal link removed. A registered branch number can still sign in for that branch.',
     );
 }
 
@@ -71,6 +71,10 @@ export function BranchLoginPhone({ api, outletId, phone }: { api: Api; outletId:
   return (
     <div className="summary wrap">
       <h4>Partner mobile sign-in</h4>
+      <p>
+        Verified shop numbers can sign in at /partner for matching active branches. Linking a personal number
+        also grants access to the team member’s assignments.
+      </p>
       {error && <p role="alert">{error}</p>}
       {linked ? (
         <p role="status">
@@ -85,10 +89,7 @@ export function BranchLoginPhone({ api, outletId, phone }: { api: Api; outletId:
         </p>
       ) : eligible?.length ? (
         <>
-          <p>
-            Shop alerts are active. Link this number only if it belongs to one person. Shared phones should
-            receive alerts only.
-          </p>
+          <p>Only link a personal number. Leave shared shop phones unlinked.</p>
           <label>
             Partner account
             <select

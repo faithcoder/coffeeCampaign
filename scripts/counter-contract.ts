@@ -63,13 +63,68 @@ try {
   }
   await expectHttp(200, phonePath, admin, { ...phoneLink, link: false });
   await db.execute('DELETE FROM rate_limits WHERE bucket=SHA2(?,256)', [`otp:contact:${phoneLink.phone}`]);
-  const unlinked = await (
-    await expectHttp(200, '/auth/request', undefined, { contact: phoneLink.phone, portal: 'partner' })
+  const branchEmail = `${randomUUID()}@example.test`;
+  const brandEmail = `${randomUUID()}@example.test`;
+  await db.execute('UPDATE outlets SET admin_email=?,admin_phone=? WHERE id=?', [
+    branchEmail,
+    '01700 000002',
+    outletId,
+  ]);
+  await db.execute('UPDATE partners SET admin_email=?,admin_phone=? WHERE id=?', [
+    brandEmail,
+    '+8801700000003',
+    partner.id,
+  ]);
+  const sibling = await (
+    await expectHttp(201, '/admin/partner-outlets', admin, {
+      partnerId: partner.id,
+      name: 'Zonal West',
+      address: 'Fictional Dhaka',
+      publish: 'no',
+    })
   ).json();
-  assert.equal(
-    (await rows(db, 'SELECT id FROM otp_challenges WHERE id=?', [unlinked.challengeId])).length,
-    0,
-  );
+  await db.execute('UPDATE outlets SET phone=?,phone_verified=1 WHERE id=?', ['+8801700000045', sibling.id]);
+  let branchSession: typeof cashier | undefined;
+  for (const contact of [branchEmail, brandEmail, '+8801700000002', '+8801700000003', phoneLink.phone]) {
+    const { challengeId } = await (
+      await expectHttp(200, '/auth/request', undefined, { contact, portal: 'partner' })
+    ).json();
+    const [otp] = await rows(db, 'SELECT kind,payload FROM delivery_outbox WHERE delivery_key=?', [
+      `otp:${challengeId}`,
+    ]);
+    assert.equal(otp.payload.to, contact);
+    assert.equal(otp.kind, contact.includes('@') ? 'email' : 'sms');
+    const body = { challengeId, code: otp.payload.code };
+    const login = await expectHttp(200, '/auth/verify', undefined, body);
+    const token = login.headers.get('set-cookie')!.split(';')[0].split('=')[1];
+    const session = { ...cashier, token, csrf: (await login.json()).csrf };
+    assert.equal((await (await expectHttp(200, '/me', session)).json()).user.directoryOnly, true);
+    const pending = await (await expectHttp(200, '/partner/pending', session)).json();
+    assert.deepEqual(
+      pending.map((item: { id: string }) => item.id),
+      contact === brandEmail || contact === '+8801700000003' ? [outletId, sibling.id] : [outletId],
+    );
+    if (contact === branchEmail) branchSession = session;
+    await expectHttp(404, `/managed-outlets/${outletId}/standee`, session);
+    if (contact === phoneLink.phone) {
+      await expectHttp(401, '/auth/verify', undefined, body);
+      await db.execute('UPDATE outlets SET phone_verified=0 WHERE id=?', [outletId]);
+      await expectHttp(401, '/partner/pending', session);
+      await db.execute('UPDATE outlets SET phone_verified=1 WHERE id=?', [outletId]);
+    }
+  }
+  assert(branchSession);
+  const stale = await (
+    await expectHttp(200, '/auth/request', undefined, { portal: 'partner', contact: '+8801700000045' })
+  ).json();
+  const [oldOtp] = await rows(db, 'SELECT payload FROM delivery_outbox WHERE delivery_key=?', [
+    `otp:${stale.challengeId}`,
+  ]);
+  await db.execute('UPDATE outlets SET phone_verified=0 WHERE id=?', [sibling.id]);
+  await expectHttp(401, '/auth/verify', undefined, {
+    challengeId: stale.challengeId,
+    code: oldOtp.payload.code,
+  });
   const payload = {
     ...signed(customer.email),
     customerId: '000123',
@@ -304,6 +359,8 @@ try {
   const message = typeof sms.payload === 'string' ? JSON.parse(sms.payload).message : sms.payload.message;
   for (const field of ['Demo User', '01700000000 (unverified)', intent.pos_code])
     assert(message.includes(field), field);
+  const [branchQueue] = await (await expectHttp(200, '/partner/pending', branchSession)).json();
+  assert.equal(branchQueue.items[0].id, intent.id);
   const [queue] = await (await expectHttp(200, '/partner/pending', cashier)).json();
   assert.equal(queue.items.length, 1);
   assert.equal(queue.items[0].pos_code, intent.pos_code);
@@ -315,14 +372,14 @@ try {
   const approvals = [{ idempotencyKey: randomUUID(), pin }, { idempotencyKey: randomUUID() }];
   const replies = await Promise.all([
     send(path, customer, approvals[0]),
-    send(path, cashier, approvals[1], second),
+    send(path, branchSession, approvals[1], second),
   ]);
   assert.deepEqual(replies.map((r) => r.status).sort(), [200, 409]);
   const winner = replies.findIndex((r) => r.ok);
   const result = await replies[winner].json();
   assert.equal(result.pos_code, intent.pos_code);
   assert.deepEqual(
-    await (await expectHttp(200, path, [customer, cashier][winner], approvals[winner])).json(),
+    await (await expectHttp(200, path, [customer, branchSession][winner], approvals[winner])).json(),
     result,
   );
   const ledger = await rows(

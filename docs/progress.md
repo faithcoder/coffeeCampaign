@@ -438,3 +438,11 @@ Fast-forwarded to 736aa3a. Reused the existing staff-only membership phone endpo
 Verified linked and unlinked OTP behavior, scoped branch controls, account type lookup, rejected cross-role password operations, session revocation, initial password and stale setup protection. The full isolated MariaDB and Chromium regression suite passed, including the 57-migration restore. No real account changes or external OTP delivery.
 
 After deployment, GitHub Actions reported PKSA-xfng-ksst-nh51. Updated only league/commonmark from 2.11.1 to 2.12.0. Composer audit, Pint, 92 PHP tests and the full isolated MariaDB and browser suite passed again.
+
+## Automatic partner contact OTP
+
+Extended /partner to look up existing and new directory contacts on active branches. A partner administrator contact covers the partner’s active branches. A branch administrator or verified shop contact covers matching branches. Each code is scoped to the contact and current branch IDs. Sessions recheck those assignments. Existing personal login links take precedence. Branch management and PIN changes still require separate team permissions.
+
+The first successful code creates or reuses a partner identity. Phone-only access uses an internal tel: identifier in the unique login field, without binding the phone to another person's email. Review shared numbers and replace or remove directory contacts when revoking access. No migration or new environment settings.
+
+Tested two-branch isolation, email and SMS queues, changed contacts, replay rejection, receipt matching and shop OTP cashier approval with isolated MariaDB and Chromium. External SMS and email delivery were not exercised.

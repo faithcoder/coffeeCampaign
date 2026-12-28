@@ -105,6 +105,10 @@ final class Redemptions
         if ($actor->role === 'partner') {
             $access = DB::table('memberships')->where(['user_id' => $actor->id,'outlet_id' => $intent->outlet_id])
                 ->sharedLock()->first();
+            if (!$access && in_array($intent->outlet_id, $actor->directoryBranches, true)) {
+                $current = \App\Services\Auth\PartnerDirectory::resolve(\Illuminate\Support\Str::after($actor->email, 'tel:'), true);
+                $access = in_array($intent->outlet_id, $current['branches'] ?? [], true);
+            }
             if (!$access) {
                 Access::reject(403, 'forbidden', 'Branch access denied.');
             }

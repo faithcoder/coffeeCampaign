@@ -41,6 +41,9 @@ final class SignIn
                 if (!$email || !($inviteId = $this->invites->find($contact, $invitation))) {
                     return;
                 }
+            } elseif ($partner && ($grant = PartnerDirectory::resolve($contact))
+                && ($email || !$this->contacts->phoneAccount($contact))) {
+                $account = $grant;
             } elseif (!$email) {
                 $account = $this->contacts->phoneAccount($contact);
                 if (!$account || ($partner && !CampaignUser::whereKey($account['id'])->where('role', 'partner')->exists())) {
@@ -48,7 +51,7 @@ final class SignIn
                 }
             } else {
                 $user = CampaignUser::where('email', $contact)->first();
-                if (!$user || ($partner && $user->role !== 'partner') || ($user->role === 'admin' && !Access::otpOnly($contact)
+                if (!$user || ($partner && ($user->role !== 'partner' || !$user->outletIds()->exists())) || ($user->role === 'admin' && !Access::otpOnly($contact)
                     && !DB::table('admin_mfa')->where('user_id', $user->id)->exists())) {
                     return;
                 }
@@ -80,7 +83,18 @@ final class SignIn
             $phone = $otp->channel === 'phone' ? $this->contacts->phoneAccount($otp->email) : null;
             if (($otp->channel === 'phone' && !$phone)
                 || !hash_equals($otp->digest, $this->challenges->digest($otp->id, $code, $phone))) {
-                return null;
+                $grant = $otp->invitation_id === null ? PartnerDirectory::resolve($otp->email) : null;
+                if (!$grant || !hash_equals($otp->digest, $this->challenges->digest($id, $code, $grant))
+                    || ($otp->channel === 'phone' && $phone)) {
+                    return null;
+                }
+                $member = PartnerDirectory::account($grant);
+                if ($otp->channel === 'email' && !$this->contacts->bind($member->id, 'email', $otp->email)) {
+                    Access::reject(409, 'contact_review_required', 'This contact requires support review.');
+                }
+                $this->challenges->consume($id);
+                Access::audit($member->id, 'partner.directory_login', $id, ['channel' => $otp->channel]);
+                return $this->sessions->start($request, $member->id, $otp->channel, $grant['id'].'-');
             }
             $user = match (true) {
                 $otp->invitation_id !== null => $this->invites->accept($otp),

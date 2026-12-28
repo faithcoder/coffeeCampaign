@@ -22,7 +22,7 @@ final class Queue
             ->selectRaw("i.id,i.bill_poisha,i.expires_at,v.face_poisha,v.percent_bps,
                 COALESCE(c.value,NULLIF(r.phone_unverified,'')) as customer_phone,c.id IS NOT NULL AS phone_verified");
         if ($actor->role === 'partner') {
-            return $query->join('memberships as m', 'm.outlet_id', '=', 'i.outlet_id')->where('m.user_id', $actor->id);
+            return $query->whereIn('i.outlet_id', $actor->outletIds());
         }
         return $query->where('i.user_id', $actor->id);
     }
@@ -49,9 +49,9 @@ final class Queue
                 unset($row->pos_number,$row->face_poisha,$row->percent_bps);
                 return Catalog::dates((array)$row);
             })->groupBy('outlet_id');
-        $branches = DB::table('memberships as m')->join('outlets as o', 'o.id', '=', 'm.outlet_id')
+        $branches = DB::table('outlets as o')->whereIn('o.id', $actor->outletIds())
             ->join('partners as p', 'p.id', '=', 'o.partner_id')
-            ->where(['m.user_id' => $actor->id,'o.active' => 1,'o.archived' => 0,'p.archived' => 0])
+            ->where(['o.active' => 1,'o.archived' => 0,'p.archived' => 0])
             ->orderBy('p.name')->orderBy('o.name')->get(['o.id','o.name','p.name as partner_name']);
         foreach ($branches as $branch) {
             $branch->items = $items->get($branch->id, []);
@@ -63,7 +63,7 @@ final class Queue
     {
         $query = DB::table('redemptions as r')->join('outlets as o', 'o.id', '=', 'r.outlet_id');
         if ($actor->role === 'partner') {
-            $query->join('memberships as m', 'm.outlet_id', '=', 'o.id')->where('m.user_id', $actor->id);
+            $query->whereIn('o.id', $actor->outletIds());
         } else {
             $query->where('r.user_id', $actor->id);
         }

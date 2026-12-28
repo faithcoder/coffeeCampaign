@@ -298,12 +298,18 @@ try {
   ]);
   await db.execute('INSERT INTO memberships(user_id,outlet_id) VALUES (?,?)', [cashierId, outlet.id]);
   await cashier.goto(`${base}/partner`);
-  await cashier.getByLabel('Email address', { exact: true }).fill(cashierEmail);
+  const shopLogin = !!process.env.DRILL_AUTH_PORT;
+  if (shopLogin) {
+    await cashier.getByLabel('Sign-in method').selectOption('phone');
+    await cashier.locator('input[type=tel]').fill(phone);
+  } else {
+    await cashier.getByLabel('Email address', { exact: true }).fill(cashierEmail);
+  }
   await cashier.getByRole('button', { name: 'Send verification code' }).click();
   await cashier.getByLabel('Verification code', { exact: true }).waitFor();
   await cashier
     .getByLabel('Verification code', { exact: true })
-    .fill((await message(cashierEmail, 'login_otp')).code);
+    .fill((await message(shopLogin ? phone : cashierEmail, 'login_otp')).code);
   await cashier.getByRole('button', { name: 'Verify & continue' }).click();
   const request = cashier.locator('.queueItem').filter({ hasText: shortCode });
   await request.getByRole('button', { name: 'Review request' }).click();

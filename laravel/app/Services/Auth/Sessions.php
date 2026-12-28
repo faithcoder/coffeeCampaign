@@ -78,6 +78,9 @@ final class Sessions
             || !hash_equals($user->csrf_token, (string)$request->header('X-CSRF-Token')))) {
             Access::reject(403, 'csrf_failed', 'Refresh the page and try again.');
         }
+        if (str_starts_with($token, 'directory-')) {
+            PartnerDirectory::restore($user, $token);
+        }
         $user->staffAccess = $user->role === 'admin' && (str_starts_with($token, 'staff-') || str_starts_with($token, 'owner-'));
         $user->superUser = $user->staffAccess && str_starts_with($token, 'owner-') && $user->email === Access::OWNER;
         $user->localInbox = $user->auth_channel === 'local_admin';

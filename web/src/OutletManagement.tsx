@@ -158,10 +158,8 @@ export function OutletEditor({
         <BranchLoginPhone api={api} outletId={outlet.id} phone={outlet.phone} />
       ) : (
         <p>
-          Shop verification enables alerts only.{' '}
-          {admin
-            ? 'Activate the branch and verify its number before linking a partner.'
-            : 'To sign in with your own mobile, verify it separately in Profile → Phone sign-in settings.'}
+          Verified shop numbers receive alerts and can sign in by SMS to approve redemptions at active
+          branches.
         </p>
       )}
       <form

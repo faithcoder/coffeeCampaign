@@ -43,6 +43,10 @@ export function AdminContact({
   return (
     <fieldset>
       <legend>{branch ? 'Branch administrator' : 'Partner administrator'}</legend>
+      <p>
+        Each email and Bangladesh mobile entered here can sign in by OTP for{' '}
+        {branch ? 'this branch' : 'all active branches of this partner'}.
+      </p>
       <label>
         Name
         <input name={`${prefix}admin_name`} maxLength={120} defaultValue={entry?.admin_name} />

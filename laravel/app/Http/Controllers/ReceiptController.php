@@ -19,7 +19,7 @@ final class ReceiptController
     {
         $query = DB::table('redemptions as r')->where('r.id', $id);
         if ($user->role === 'partner') {
-            $query->join('memberships as m', 'm.outlet_id', '=', 'r.outlet_id')->where('m.user_id', $user->id);
+            $query->whereIn('r.outlet_id', $user->outletIds());
         } else {
             $query->where('r.user_id', $user->id);
         }

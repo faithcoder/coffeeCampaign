@@ -80,6 +80,7 @@ function App() {
       role: string;
       superUser?: boolean;
       staffAccess?: boolean;
+      directoryOnly?: boolean;
       email: string;
       invoicePhone?: string;
       localInbox: boolean;
@@ -160,7 +161,12 @@ function App() {
       .catch(() => {});
     void Promise.allSettled([options, refresh()]).then(() => setLoading(false));
   }, []);
-  const pages = user?.role === 'partner' ? partnerPages : customerPages;
+  const pages =
+    user?.role === 'partner'
+      ? user.directoryOnly
+        ? partnerPages.filter(([key]) => key !== 'branch-management' && key !== 'profile')
+        : partnerPages
+      : customerPages;
   const section = pages.find(([key]) => key === fragment)?.[0] ?? pages[0][0];
   const [legacy, setLegacy] = useState(false);
   const owner = location.pathname === '/superass',
@@ -316,7 +322,7 @@ function App() {
                 {partner
                   ? location.pathname.startsWith('/invite/')
                     ? 'Use your invitation email.'
-                    : 'Use your partner email or linked mobile number. Shop alerts and sign-in are set up separately.'
+                    : 'Use your partner or branch email, registered mobile number, or verified shop number.'
                   : staff
                     ? 'Use your registered account.'
                     : 'Use your invoice email or verified mobile number.'}
@@ -400,7 +406,7 @@ function App() {
                       Codes expire in five minutes.{' '}
                       {loginMethod === 'phone'
                         ? partner
-                          ? 'No SMS? Use your partner email and verify a personal mobile in Profile → Phone sign-in settings. A verified shop contact alone cannot sign in.'
+                          ? 'No SMS? Check that the number belongs to an active branch or try your partner email.'
                           : 'If no SMS arrives, sign in by email and open Phone sign-in settings to verify your number.'
                         : 'Check your inbox and spam folder.'}
                     </p>

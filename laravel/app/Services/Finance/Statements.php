@@ -25,7 +25,7 @@ final class Statements
             ->leftJoin('receipts as rc', 'rc.id', '=', DB::raw('(SELECT x.id FROM receipts x WHERE x.redemption_id=r.id ORDER BY x.created_at DESC,x.id DESC LIMIT 1)'));
         $search = [self::POS, 'r.reference', 'CONVERT(ir.invoice_number USING utf8mb4)', 'o.name', 'p.name'];
         if ($actor->role === 'partner') {
-            $q->join('memberships as m', 'm.outlet_id', '=', 'r.outlet_id')->where('m.user_id', $actor->id);
+            $q->whereIn('r.outlet_id', $actor->outletIds());
         } elseif ($actor->role === 'admin') {
             $q->join('users as u', 'u.id', '=', 'r.user_id')
                 ->leftJoin('contacts as ct', 'ct.id', '=', DB::raw("(SELECT t.id FROM contacts t WHERE t.user_id=u.id

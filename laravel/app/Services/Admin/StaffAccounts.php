@@ -32,6 +32,9 @@ final class StaffAccounts
     public function lookup(string $email): array
     {
         $role = CampaignUser::query()->where('email', $email)->value('role');
+        if (!$role && \App\Services\Auth\PartnerDirectory::resolve($email)) {
+            $role = 'partner';
+        }
         if (!$role && DB::table('partner_invitations')->where(['email' => $email, 'state' => 'pending'])
             ->whereRaw('expires_at > UTC_TIMESTAMP(3)')->exists()) {
             $role = 'invited';
