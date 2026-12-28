@@ -28,6 +28,10 @@ final class StaffController
 
     public function index(Request $request): JsonResponse
     {
+        if ($request->has('role')) {
+            $data = $this->fields($request, ['role' => 'required|in:customer,partner','search' => 'nullable|string|max:254','page' => 'integer|min:1|max:1000000']);
+            return response()->json($this->accounts->directory($request->user(), $data['role'], trim($data['search'] ?? ''), (int) ($data['page'] ?? 1)));
+        }
         return response()->json($this->accounts->listing($request->user()));
     }
 
@@ -49,6 +53,16 @@ final class StaffController
         $data = $this->fields($request, ['password' => self::PASSWORD, 'initial' => 'sometimes|boolean:strict']);
         $this->accounts->reset($request->user(), $id, $data['password'], $data['initial'] ?? false);
         return response()->json(['signedOut' => $request->user()->id === $id]);
+    }
+
+    public function removeAccount(Request $request, string $id): JsonResponse
+    {
+        $data = $this->fields($request, [
+            'role' => 'required|string|in:customer,partner', 'previous' => 'required|string|max:254',
+            'confirmed' => 'required|boolean:strict|accepted',
+        ]);
+        $this->accounts->removeAccount($request->user(), $id, $data);
+        return response()->json(['removed' => true]);
     }
 
     public function manage(Request $request, string $id): JsonResponse

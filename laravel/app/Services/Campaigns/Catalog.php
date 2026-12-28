@@ -24,7 +24,7 @@ final class Catalog
     {
         [$source, $fields, $priority] = match ($section) {
             'customers' => [
-                DB::table('users as u')->where('u.role', 'customer')->select('u.id', 'u.name', 'u.email', 'u.created_at')
+                DB::table('users as u')->where('u.role', 'customer')->where('u.email', 'not like', 'removed:%')->select('u.id', 'u.name', 'u.email', 'u.created_at')
                     ->selectRaw("COALESCE(
                         (SELECT value FROM contacts WHERE user_id=u.id AND kind='phone' AND verified_at IS NOT NULL ORDER BY verified_at DESC LIMIT 1),
                         (SELECT i.phone_unverified FROM vouchers v JOIN invoice_requests i ON i.id=v.request_id

@@ -6,6 +6,7 @@ namespace App\Services\Admin;
 
 use App\Models\CampaignUser;
 use App\Services\Auth\Access;
+use App\Services\Auth\PartnerDirectory;
 use App\Services\Campaigns\Catalog;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
@@ -27,6 +28,54 @@ final class StaffAccounts
                     : ($actor->superUser && !$user->owner && $user->email !== Access::DEMO);
                 return Catalog::dates((array) $user);
             })->all();
+    }
+
+    public function directory(CampaignUser $actor, string $role, string $search, int $page): array
+    {
+        $query = CampaignUser::query()->where('role', $role)->where('email', 'not like', 'removed:%');
+        if ($search !== '') {
+            $query->whereRaw('(LOCATE(?, email) > 0 OR LOCATE(?, name) > 0)', [$search, $search]);
+        }
+        $total = $query->count();
+        $pages = max(1, (int) ceil($total / 25));
+        $page = min($page, $pages);
+        $items = $query->orderByDesc('created_at')->orderBy('id')->forPage($page, 25)
+            ->get(['id','email','name','role'])->toArray();
+        return compact('items', 'total', 'pages', 'page') + ['canRemove' => (bool) $actor->superUser];
+    }
+
+    public function removeAccount(CampaignUser $actor, string $id, array $data): void
+    {
+        if (!$actor->superUser || $actor->id === $id) {
+            Access::reject(403, 'protected', 'Only the super admin can remove customers and partners.');
+        }
+        DB::transaction(function () use ($actor, $id, $data) {
+            $this->lockActor($actor);
+            $user = CampaignUser::whereKey($id)->where('role', $data['role'])->lockForUpdate()->first();
+            if (!$user || $user->email !== $data['previous'] || str_starts_with($user->email, 'removed:')
+                || in_array($user->email, [Access::OWNER, Access::DEMO], true)) {
+                Access::reject(409, 'stale', 'Account unavailable. Refresh the list.');
+            }
+            if (DB::table('vouchers')->where(['user_id' => $id,'state' => 'available'])
+                ->whereRaw('expires_at > UTC_TIMESTAMP(3)')->lockForUpdate()->first(['id'])) {
+                Access::reject(409, 'active_voucher', 'Resolve active vouchers in Vouchers before removing this account.');
+            }
+            $contacts = DB::table('contacts')->where('user_id', $id);
+            $addresses = $contacts->lockForUpdate()->pluck('value')->push(Str::after($user->email, 'tel:'))->unique();
+            foreach ($addresses as $address) {
+                if (PartnerDirectory::isAssigned($address)) {
+                    Access::reject(409, 'branch_contact', 'Replace the matching partner, branch or shop contact in Partners first. It grants independent sign-in access.');
+                }
+            }
+            $this->invalidate($id, $addresses->all());
+            DB::table('phone_challenges')->where('user_id', $id)->whereNull('consumed_at')
+                ->update(['consumed_at' => DB::raw('UTC_TIMESTAMP(3)')]);
+            DB::table('partner_invitations')->where(['email' => $user->email,'state' => 'pending'])->update(['state' => 'revoked']);
+            DB::table('memberships')->where('user_id', $id)->delete();
+            $contacts->delete();
+            DB::table('users')->where('id', $id)->update(['email' => 'removed:'.$id,'name' => 'Removed '.$user->role]);
+            Access::audit($actor->id, $user->role.'.removed', $id);
+        }, 3);
     }
 
     public function lookup(string $email): array

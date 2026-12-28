@@ -446,3 +446,11 @@ Extended /partner to look up existing and new directory contacts on active branc
 The first successful code creates or reuses a partner identity. Phone-only access uses an internal tel: identifier in the unique login field, without binding the phone to another person's email. Review shared numbers and replace or remove directory contacts when revoking access. No migration or new environment settings.
 
 Tested two-branch isolation, email and SMS queues, changed contacts, replay rejection, receipt matching and shop OTP cashier approval with isolated MariaDB and Chromium. External SMS and email delivery were not exercised.
+
+## User removal in Settings
+
+Settings → Add Users now separates administrators, customers and partners. Exact-email lookup can open a filtered list. Customer and partner results use 25 rows per page. A super admin who recently signed in can confirm removal of a registered customer or partner. Active unexpired vouchers and matching independent branch or partner logins must be resolved first.
+
+Removal frees the sign-in address, ends sessions, clears bound contacts and team assignments, invalidates outstanding codes and revokes pending invitations. The database retains the original user ID and historical invoices, vouchers, redemptions, settlements and audit records. Reusing an email creates a separate account without the previous history. Historical records can still contain personal data. No schema changes.
+
+Verified customer and partner removal using temporary accounts, including stale and repeated requests, confirmation, role checks, CSRF, session revocation, active voucher protection, contact cleanup and audit. Chromium covered customer search and staff permissions.

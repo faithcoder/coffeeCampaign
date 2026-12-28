@@ -139,6 +139,45 @@ try {
   assert.equal((await rows(db, 'SELECT id FROM users WHERE id=?', [target.id])).length, 1);
   await addStaff(db, { email: owner, password });
   const master = await login(owner, password, true);
+  const [liveVoucher] = await rows(
+    db,
+    "SELECT u.id,u.email FROM users u JOIN vouchers v ON v.user_id=u.id WHERE v.state='available' AND v.expires_at>UTC_TIMESTAMP() LIMIT 1",
+  );
+  assert(liveVoucher);
+  await expectHttp(409, `${users}/${liveVoucher.id}/remove`, master, {
+    role: 'customer',
+    previous: liveVoucher.email,
+    confirmed: true,
+  });
+  for (const role of ['customer', 'partner']) {
+    const candidate = await actor(role);
+    const path = `${users}/${candidate.id}/remove`;
+    const data = { role, previous: candidate.email, confirmed: true };
+    const listPath = `${users}?role=${role}&search=${encodeURIComponent(candidate.email)}`;
+    assert.equal((await (await expectHttp(200, listPath, master)).json()).total, 1);
+    await expectHttp(403, path, staff, data);
+    await expectHttp(403, path, { ...master, csrf: randomUUID() }, data);
+    await expectHttp(422, path, master, { ...data, confirmed: false });
+    await expectHttp(409, path, master, { ...data, previous: newEmail() });
+    await db.execute(
+      "INSERT INTO contacts(id,user_id,kind,value,verified_at) VALUES(?,?,'email',?,UTC_TIMESTAMP())",
+      [randomUUID(), candidate.id, candidate.email],
+    );
+    await expectHttp(200, path, master, data);
+    await expectHttp(401, '/me', candidate);
+    await expectHttp(409, path, master, data);
+    assert.equal((await (await expectHttp(200, listPath, master)).json()).total, 0);
+    assert.equal((await rows(db, 'SELECT id FROM contacts WHERE user_id=?', [candidate.id])).length, 0);
+    assert.equal(
+      (
+        await rows(db, 'SELECT id FROM audit_events WHERE entity_id=? AND action=?', [
+          candidate.id,
+          `${role}.removed`,
+        ])
+      ).length,
+      1,
+    );
+  }
   const firstPassword = { password: randomUUID(), initial: true };
   const setPassword = `${users}/${otp.id}/password`;
   await expectHttp(403, setPassword, staff, firstPassword);

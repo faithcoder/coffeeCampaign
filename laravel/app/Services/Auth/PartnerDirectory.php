@@ -23,8 +23,25 @@ final class PartnerDirectory
         if ($role && $role !== 'partner') {
             return null;
         }
+        $query = self::matchingBranches($contact)->where('o.active', 1);
+        $ids = ($lock ? $query->sharedLock() : $query)->orderBy('o.id')->pluck('o.id')->all();
+        if (!$ids) {
+            return null;
+        }
+        $scope = hash('sha256', json_encode([$key,$ids], JSON_THROW_ON_ERROR));
+        return ['id' => 'directory-'.$scope,'verified' => false,'key' => $key,'branches' => $ids];
+    }
+
+    public static function isAssigned(string $contact): bool
+    {
+        return self::matchingBranches($contact)->sharedLock()->first(['o.id']) !== null;
+    }
+
+    private static function matchingBranches(string $contact): \Illuminate\Database\Query\Builder
+    {
+        $email = str_contains($contact, '@');
         $query = DB::table('outlets as o')->join('partners as p', 'p.id', '=', 'o.partner_id')
-            ->where(['o.archived' => 0,'o.active' => 1,'p.archived' => 0]);
+            ->where(['o.archived' => 0,'p.archived' => 0]);
         if ($email) {
             $query->whereRaw('(BINARY LOWER(TRIM(p.admin_email))=? OR BINARY LOWER(TRIM(o.admin_email))=?)', [$contact,$contact]);
         } else {
@@ -35,12 +52,7 @@ final class PartnerDirectory
                 $q->orWhereRaw('(o.phone_verified = 1 AND o.phone = ?)', [$contact]);
             });
         }
-        $ids = ($lock ? $query->sharedLock() : $query)->orderBy('o.id')->pluck('o.id')->all();
-        if (!$ids) {
-            return null;
-        }
-        $scope = hash('sha256', json_encode([$key,$ids], JSON_THROW_ON_ERROR));
-        return ['id' => 'directory-'.$scope,'verified' => false,'key' => $key,'branches' => $ids];
+        return $query;
     }
 
     public static function account(array $grant): CampaignUser

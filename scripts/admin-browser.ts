@@ -127,6 +127,12 @@ try {
   await expect(dialog.getByText(/Mobile sign-in enabled for/)).toBeVisible();
   await dialog.getByRole('button', { name: 'Close dialog' }).click();
   await nav.getByRole('button', { name: 'Settings' }).click();
+  const roles = page.getByRole('group', { name: 'Account type' });
+  await roles.getByRole('button', { name: 'Customers' }).click();
+  await page.getByLabel('Search customers').fill(recipient);
+  await expect(page.locator('.memberRecord').getByText(recipient, { exact: true })).toBeVisible();
+  await expect(page.locator('.memberRecord button')).toHaveCount(0);
+  await roles.getByRole('button', { name: 'Administrators' }).click();
   const directory = page.getByLabel('Search administrators');
   await directory.fill(email);
   await expect(page.locator('.memberRecord')).toHaveCount(1);

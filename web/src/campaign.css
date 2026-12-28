@@ -94,3 +94,6 @@ main .billReceipt{max-width:660px;margin:20px auto;background:#fff;border:1px so
 .console .templateLibrary textarea{min-height:142px}
 .console .templateEdit .tokenButtons button{flex:none}
 .standee img.hostingLogo{width:170px;max-width:100%;margin:0 auto 16px}
+.console .accountRoles{display:flex;flex-wrap:wrap;gap:6px;margin:16px 0;padding-bottom:16px;border-bottom:1px solid #dce6e1}
+.console .staffList .removeAccount{color:#ab2635}
+.console .staffList .confirmRemoval{background:#ab2635}

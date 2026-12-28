@@ -22,6 +22,7 @@ Route::prefix('admin/users')->middleware(CampaignAccess::class.':staff,admin')->
     Route::get('/', [StaffController::class, 'index']);
     Route::post('/', [StaffController::class, 'create']);
     Route::post('/lookup', [StaffController::class, 'lookup']);
+    Route::post('/{id}/remove', [StaffController::class, 'removeAccount'])->whereUuid('id');
     Route::post('/{id}/manage', [StaffController::class, 'manage'])->whereUuid('id');
     Route::post('/{id}/password', [StaffController::class, 'reset'])->whereUuid('id');
 });

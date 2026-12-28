@@ -14,6 +14,8 @@ export function Staff({
   legacy?: () => void;
 }) {
   const [revision, refresh] = useState(0);
+  const [role, setRole] = useState<'admin' | 'partner' | 'customer'>('admin');
+  const [lookupEmail, setLookupEmail] = useState('');
   const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState(false),
     [message, setMessage] = useState('');
@@ -22,16 +24,17 @@ export function Staff({
       {create ? (
         <div className="directoryTop">
           <div>
-            <h2>Administrators</h2>
+            <h2>User accounts</h2>
             <p>
-              Administrators sign in at /staff with full dashboard access. Manage partner accounts in Partners
-              → Team access.
+              Manage staff access and remove registered accounts. Edit branch assignments in Partners → Team
+              access.
             </p>
           </div>
           <button
             type="button"
             aria-expanded={adding}
             onClick={() => {
+              setRole('admin');
               setAdding(!adding);
               setMessage('');
             }}
@@ -94,7 +97,42 @@ export function Staff({
         </form>
       )}
       <p role="status">{message}</p>
-      {create && <Directory api={api} revision={revision} />}
+      {create && (
+        <>
+          <div className="accountRoles" role="group" aria-label="Account type">
+            {(['admin', 'customer', 'partner'] as const).map((type) => (
+              <button
+                type="button"
+                key={type}
+                aria-pressed={role === type}
+                disabled={busy}
+                className={role === type ? '' : 'quiet'}
+                onClick={() => {
+                  setLookupEmail('');
+                  setRole(type);
+                  setAdding(false);
+                  setMessage('');
+                }}
+              >
+                {type === 'admin' ? 'Administrators' : type === 'partner' ? 'Partners' : 'Customers'}
+              </button>
+            ))}
+          </div>
+          {role === 'admin' ? (
+            <Directory
+              api={api}
+              revision={revision}
+              openAccount={(type, contact) => {
+                setLookupEmail(contact);
+                setRole(type);
+                setAdding(false);
+              }}
+            />
+          ) : (
+            <OtherAccounts key={role} api={api} role={role} initialSearch={lookupEmail} />
+          )}
+        </>
+      )}
     </section>
   );
 }
@@ -106,7 +144,15 @@ type Member = {
   canManage: boolean;
   canReset: boolean;
 };
-function Directory({ api, revision }: { api: Api; revision: number }) {
+function Directory({
+  api,
+  revision,
+  openAccount,
+}: {
+  api: Api;
+  revision: number;
+  openAccount: (role: 'customer' | 'partner', email: string) => void;
+}) {
   const [account, setAccount] = useState('');
   const [reload, setReload] = useState(0);
   const [search, setSearch] = useState(''),
@@ -201,12 +247,25 @@ function Directory({ api, revision }: { api: Api; revision: number }) {
               {account === 'partner' ? (
                 <>
                   Partner account. Sign in with a code at <a href="/partner">Partner sign-in</a>. Manage
-                  linked numbers in <a href="#partners/team">Team access</a>. Partners have no staff password.
+                  linked numbers in <a href="#partners/team">Team access</a>. Partners have no staff password.{' '}
+                  <button
+                    type="button"
+                    className="quiet"
+                    onClick={() => openAccount('partner', search.trim())}
+                  >
+                    View in Partners
+                  </button>
                 </>
               ) : account === 'customer' ? (
                 <>
-                  Customer account. Sign in by code on the <a href="/">homepage</a>. Use a different email for
-                  staff access.
+                  Customer account. Sign in by code on the <a href="/">homepage</a>.{' '}
+                  <button
+                    type="button"
+                    className="quiet"
+                    onClick={() => openAccount('customer', search.trim())}
+                  >
+                    View in Customers
+                  </button>
                 </>
               ) : account === 'invited' ? (
                 <>
@@ -376,6 +435,175 @@ function Directory({ api, revision }: { api: Api; revision: number }) {
         </div>
       ))}
       {!target && <p role="status">{message}</p>}
+    </div>
+  );
+}
+
+type ListedAccount = { id: string; email: string; name: string; role: 'customer' | 'partner' };
+type AccountPage = { items: ListedAccount[]; total: number; page: number; pages: number; canRemove: boolean };
+function OtherAccounts({
+  api,
+  role,
+  initialSearch,
+}: {
+  api: Api;
+  role: ListedAccount['role'];
+  initialSearch: string;
+}) {
+  const [search, setSearch] = useState(initialSearch);
+  const [page, setPage] = useState(1);
+  const [result, setResult] = useState<AccountPage>();
+  const [revision, reload] = useState(0);
+  const [target, select] = useState<ListedAccount>();
+  const [busy, setBusy] = useState(false);
+  const [message, notice] = useState('');
+  useEffect(() => {
+    let current = true;
+    const params = new URLSearchParams({ role, page: String(page), search: search.trim() });
+    const timer = setTimeout(
+      () => {
+        api(`/admin/users?${params}`)
+          .then((data: AccountPage) => {
+            if (current) setResult(data);
+          })
+          .catch((e: Error) => {
+            if (current) notice(e.message);
+          });
+      },
+      search ? 250 : 0,
+    );
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+  }, [api, role, page, search, revision]);
+  function browse(next: number) {
+    setPage(next);
+    select(undefined);
+    notice('');
+    setResult(undefined);
+  }
+  async function remove(user: ListedAccount) {
+    if (busy) return;
+    setBusy(true);
+    notice('');
+    try {
+      await api(`/admin/users/${user.id}/remove`, { role, previous: user.email, confirmed: true });
+      browse(result?.page ?? 1);
+      reload((n) => n + 1);
+      notice('Account removed. All sessions ended.');
+    } catch (e) {
+      notice((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="staffList">
+      <div className="directorySearch">
+        <input
+          type="search"
+          placeholder="Search by name or sign-in contact"
+          aria-label={`Search ${role}s`}
+          maxLength={254}
+          disabled={busy}
+          value={search}
+          onChange={(e) => {
+            setSearch(e.target.value);
+            browse(1);
+          }}
+        />
+        <span>
+          {result ? `${result.total} ${role}${result.total === 1 ? '' : 's'}` : message ? '' : 'Loading…'}
+        </span>
+        <button
+          className="quiet"
+          disabled={busy}
+          onClick={() => {
+            browse(page);
+            reload((n) => n + 1);
+          }}
+        >
+          Refresh list
+        </button>
+      </div>
+      {result && !result.canRemove && <p>Only the super admin can remove these accounts.</p>}
+      {result?.total === 0 && <p>No matching accounts.</p>}
+      {!target && <p role="status">{message}</p>}
+      {result?.items.map((user) => {
+        const contact = user.email.replace(/^tel:/, '');
+        return (
+          <div className="history memberRecord" key={user.id}>
+            <div>
+              <strong>{user.name}</strong>
+              <small>{contact}</small>
+            </div>
+            {result.canRemove && target?.id !== user.id && (
+              <button
+                className="quiet removeAccount"
+                disabled={busy}
+                onClick={() => {
+                  notice('');
+                  select(user);
+                }}
+              >
+                Remove
+              </button>
+            )}
+            {target?.id === user.id && (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void remove(user);
+                }}
+              >
+                <strong>Remove {contact}?</strong>
+                <p>
+                  This signs the {role} out everywhere, removes sign-in contacts and frees the address for
+                  reuse. {role === 'partner' ? 'Branch assignments will be removed. ' : ''}Voucher, redemption
+                  and audit history will remain. This action cannot be undone here.
+                </p>
+                <div className="memberActions">
+                  <button className="confirmRemoval" disabled={busy}>
+                    Confirm removal
+                  </button>
+                  <button
+                    className="quiet"
+                    type="button"
+                    disabled={busy}
+                    onClick={() => {
+                      select(undefined);
+                      notice('');
+                    }}
+                  >
+                    Cancel
+                  </button>
+                </div>
+                {message && <p role="alert">{message}</p>}
+              </form>
+            )}
+          </div>
+        );
+      })}
+      {result && result.pages > 1 && (
+        <div className="directorySearch">
+          <button
+            className="quiet"
+            disabled={busy || result.page === 1}
+            onClick={() => browse(result.page - 1)}
+          >
+            Previous
+          </button>
+          Page {result.page} of {result.pages}
+          <button
+            className="quiet"
+            disabled={busy || result.page === result.pages}
+            onClick={() => browse(result.page + 1)}
+          >
+            Next
+          </button>
+        </div>
+      )}
     </div>
   );
 }
