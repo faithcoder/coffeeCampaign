@@ -312,7 +312,11 @@ export async function authDrill(options, root, driver) {
         const index = await (await fetch(`${base}/`)).text();
         const assets = Array.from(index.matchAll(/"(\/assets\/[^"]+)"/g), (m) => m[1]);
         assert.ok(assets.length >= 2);
-        for (const file of assets) assert.equal((await fetch(base + file)).status, 200);
+        for (const file of assets) {
+          const asset = await fetch(base + file);
+          assert.equal(asset.status, 200);
+          assert.ok((await asset.arrayBuffer()).byteLength > 0);
+        }
         for (const url of ['/', '/dashboard', '/staff', '/superass', '/partner', '/r/ABC', '/invite/abc']) {
           const response = await fetch(base + url);
           assert.equal(response.status, 200);

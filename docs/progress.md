@@ -464,3 +464,9 @@ Partner statements use a responsive table with filtered totals and a detail dial
 Verified role boundaries and removal in isolated MariaDB, plus Chromium coverage for filtered statements, the transfer date, popup reference, close behavior and layout at 320, 390, 768 and 1280 pixels.
 
 Updated egulias/email-validator from 4.0.5 to 4.0.7 following the CI audit. Composer audit, 92 PHP tests and the isolated MariaDB restore and browser suite passed again.
+
+## Partner workspace redesign
+
+Added a compact dark green header, responsive navigation and an approval queue grouped by branch. Cashiers can filter active branches, check the last refresh time in Dhaka, compare POS codes and phones, and confirm the transaction amounts in place. The statement, branch and profile screens share the workspace styling. The deployment rehearsal now consumes each asset response and checks its size.
+
+The MariaDB restore drill and Chromium tests passed, including verified shop OTP, cashier review and two-session receipt matching. Checked queue screenshots at phone and desktop widths. Adjusted the narrowest bill layout after visual review.

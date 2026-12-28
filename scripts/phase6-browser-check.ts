@@ -312,7 +312,16 @@ try {
     .fill((await message(shopLogin ? phone : cashierEmail, 'login_otp')).code);
   await cashier.getByRole('button', { name: 'Verify & continue' }).click();
   const request = cashier.locator('.queueItem').filter({ hasText: shortCode });
+  await request.waitFor();
+  const partnerShots = process.env.DRILL_SCREENSHOTS ?? 'docs/screenshots';
+  for (const width of [1280, 768, 390, 320]) {
+    await cashier.setViewportSize({ width, height: 820 });
+    expect(await cashier.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await cashier.screenshot({ path: `${partnerShots}/cashier-${width}.png`, fullPage: true });
+  }
   await request.getByRole('button', { name: 'Review request' }).click();
+  await cashier.screenshot({ path: `${partnerShots}/cashier-review.png`, fullPage: true });
+  expect(await cashier.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await request.getByRole('button', { name: /Approve BDT/ }).click();
   await expect(cashier.locator('.receiptCode')).toContainText(shortCode);
   await expect(page.locator('.receiptCode')).toContainText(shortCode, { timeout: 12000 });

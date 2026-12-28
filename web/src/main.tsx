@@ -9,6 +9,8 @@ import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import './style.css';
 import './campaign.css';
+import './partner.css';
+import { Inbox, BookOpen, Store, UserRound, LogOut } from 'lucide-react';
 import { Logo, Copyright } from './Brand';
 type Voucher = {
   pos_code: string;
@@ -56,6 +58,12 @@ const customerPages = [
   ['redemptions', 'Redemptions'],
   ['profile', 'Profile'],
 ];
+const partnerIcons: Record<string, typeof Inbox> = {
+  'pending-requests': Inbox,
+  'partner-statement': BookOpen,
+  'branch-management': Store,
+  profile: UserRound,
+};
 const partnerPages = [
   ['pending-requests', 'Pending redemptions'],
   ['partner-statement', 'Statement'],
@@ -266,20 +274,51 @@ function App() {
     return (
       <Admin localInbox={user.localInbox} api={api} user={user} error={error} logout={() => act(signOut)} />
     );
+  const isPartner = user?.role === 'partner';
   return (
-    <div className={!user ? 'campaignShell signInPage' : 'campaignShell'}>
+    <div
+      className={
+        !user ? 'campaignShell signInPage' : isPartner ? 'campaignShell partnerShell' : 'campaignShell'
+      }
+    >
       <header>
-        <a href="/">
+        <a href={isPartner ? '#pending-requests' : '/'}>
           <Logo />
+          {isPartner && <span className="portalName">Partner portal</span>}
         </a>
         <div className="headerActions">
+          {isPartner && user.name !== 'Partner' && <span className="operatorName">{user.name}</span>}
           {user && (
             <button className="quiet" disabled={busy} onClick={() => act(signOut)}>
-              Sign out
+              {isPartner && <LogOut size={16} aria-hidden="true" />} Sign out
             </button>
           )}
         </div>
       </header>
+      {isPartner && (
+        <nav className="partnerNav" aria-label="Workspace sections">
+          <div>
+            {pages.map(([key, label]) => {
+              const Icon = partnerIcons[key];
+              return (
+                <a
+                  key={key}
+                  href={`#${key}`}
+                  aria-label={label}
+                  aria-current={section === key ? 'page' : undefined}
+                  onClick={() => {
+                    setSuccess(null);
+                    setError('');
+                  }}
+                >
+                  <Icon aria-hidden="true" size={18} strokeWidth={1.8} />
+                  {key === 'pending-requests' ? 'Redemptions' : label}
+                </a>
+              );
+            })}
+          </div>
+        </nav>
+      )}
       <main
         className={
           user?.role === 'customer' ? 'customerHome' : user?.role === 'partner' ? 'partnerHome' : undefined
@@ -448,9 +487,13 @@ function App() {
           </div>
         ) : (
           <>
-            <p className="eyebrow">{user.role === 'partner' ? 'Partner workspace' : 'Customer dashboard'}</p>
-            <h1 className="dashboardTitle">Hello, {user.name.split(' ')[0]}.</h1>
-            {!success && !selected && (
+            {!isPartner && (
+              <>
+                <p className="eyebrow">Customer dashboard</p>
+                <h1 className="dashboardTitle">Hello, {user.name.split(' ')[0]}.</h1>
+              </>
+            )}
+            {!isPartner && !success && !selected && (
               <nav className="workspaceNav" aria-label="Workspace sections">
                 {pages.map(([key, label]) => (
                   <a key={key} href={`#${key}`} aria-current={section === key ? 'page' : undefined}>

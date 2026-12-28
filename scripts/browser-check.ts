@@ -281,6 +281,7 @@ try {
   await page.getByText('Receipt approved.', { exact: false }).waitFor();
   await page.getByRole('button', { name: 'Back to dashboard' }).click();
   await page.getByRole('heading', { name: 'Pending redemptions' }).waitFor();
+  await page.locator('.queueToolbar small').waitFor();
   await page.screenshot({ path: `${shots}/partner-390.png`, fullPage: true });
   await page.getByRole('link', { name: 'Statement', exact: true }).click();
   await page.getByRole('heading', { name: 'Partner statement' }).waitFor();

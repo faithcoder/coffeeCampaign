@@ -1,0 +1,489 @@
+.partnerShell {
+  --edge: #dbe4df;
+  --muted: #526b62;
+  --green: #05634b;
+  --gutter: max(20px, calc((100% - 1080px) / 2));
+  background: #f5f8f6;
+  color: #112e26;
+  font:
+    400 15px/1.5 'Inter Variable',
+    sans-serif;
+}
+.partnerShell > header {
+  padding: 0 var(--gutter);
+  height: 70px;
+  flex-wrap: nowrap;
+  gap: 10px;
+  border: 0;
+  background: #0b362c;
+  color: white;
+}
+.partnerShell > header a {
+  gap: 20px;
+  flex-shrink: 0;
+}
+.partnerShell > header .hostingLogo {
+  width: 146px;
+  max-width: none;
+  filter: brightness(0) invert(1);
+}
+.partnerShell .portalName {
+  padding-left: 20px;
+  border-left: 1px solid #ffffff42;
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: #def2e9;
+}
+.partnerShell .headerActions {
+  min-width: 0;
+  gap: 20px;
+}
+.partnerShell .operatorName {
+  font-size: 14px;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.partnerShell .headerActions .quiet {
+  background: transparent;
+  color: white;
+  border: 1px solid #ffffff50;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  min-height: 36px;
+  padding: 6px 12px;
+  margin: 0;
+}
+.partnerShell .headerActions .quiet:hover {
+  background: #ffffff15;
+}
+.partnerNav {
+  background: #fff;
+  border-bottom: 1px solid var(--edge);
+  padding: 0 var(--gutter);
+}
+.partnerNav > div {
+  display: flex;
+  gap: 32px;
+}
+.partnerNav a {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: #486057;
+  text-decoration: none;
+  font-weight: 550;
+  font-size: 14px;
+  border-bottom: 3px solid transparent;
+  padding: 17px 0 14px;
+}
+.partnerNav a[aria-current],
+.partnerNav a:hover {
+  color: var(--green);
+  border-color: currentColor;
+}
+.partnerShell .partnerHome {
+  max-width: none;
+  margin: 0;
+  padding: 36px var(--gutter) 48px;
+  overflow-wrap: anywhere;
+}
+.partnerShell .partnerHome :is(.visitLog, .outletManagement, .profileCard, .billReceipt) {
+  background: white;
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  margin-top: 0;
+  padding: clamp(16px, 3vw, 28px);
+}
+.partnerShell .partnerHome :is(.outletManagement, .profileCard) {
+  max-width: 780px;
+  margin-inline: auto;
+}
+.partnerHome
+  :is(.statementHeading h2, .outletManagement > h2, .profileCard > h2, .queueToolbar h1, .billReceipt h2) {
+  font-size: clamp(21px, 3vw, 27px);
+  line-height: 1.25;
+  letter-spacing: -0.8px;
+  margin: 0;
+  font-weight: 680;
+}
+.partnerShell button {
+  background: var(--green);
+  font:
+    600 14px/1.4 'Inter Variable',
+    sans-serif;
+  border-radius: 7px;
+  padding: 10px 16px;
+  min-height: 40px;
+  margin: 0;
+}
+.partnerShell button.quiet {
+  background: white;
+  color: #154c3d;
+  border: 1px solid #cbdad3;
+}
+.partnerShell button:not(:disabled):hover {
+  filter: brightness(0.94);
+}
+.partnerShell :is(input:not([type='checkbox']), select) {
+  border: 1px solid #bdcfc6;
+  background: white;
+  color: #173b32;
+  min-width: 0;
+  border-radius: 7px;
+  font-size: 15px;
+}
+.partnerShell :focus-visible {
+  outline: 3px solid #49ac89;
+  outline-offset: 2px;
+}
+.partnerShell .partnerQueue {
+  padding: 0;
+  background: none;
+  margin: 0;
+  border: 0;
+}
+.queueToolbar,
+.branchFilter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.queueToolbar {
+  margin-bottom: 22px;
+}
+.queueToolbar small,
+.queueItem small {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  color: var(--muted);
+  margin-top: 5px;
+}
+.queueToolbar button.quiet {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.queueSheet {
+  border: 1px solid var(--edge);
+  background: white;
+  border-radius: 12px;
+}
+.queueSheet > p {
+  padding: 0 22px;
+}
+.branchFilter {
+  padding: 16px 22px;
+  justify-content: flex-start;
+  min-height: 62px;
+  border-bottom: 1px solid var(--edge);
+}
+.branchFilter :is(svg, span) {
+  flex-shrink: 0;
+}
+.branchFilter strong {
+  font-weight: 600;
+}
+.branchFilter span {
+  margin-left: auto;
+  font-size: 13px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.branchFilter select {
+  max-width: 420px;
+  width: 100%;
+  margin: 0;
+  padding: 8px;
+}
+.emptyQueue {
+  text-align: center;
+  padding: clamp(54px, 9vw, 100px) 20px;
+}
+.emptyQueue svg {
+  color: #43806d;
+}
+.emptyQueue h2 {
+  font-size: 19px;
+  letter-spacing: -0.4px;
+  margin: 12px 0 6px;
+}
+.emptyQueue p {
+  margin: 0 auto;
+  color: var(--muted);
+  font-size: 14px;
+}
+.queueGroup h2 {
+  margin: 0;
+  padding: 12px 22px;
+  font-size: 14px;
+  background: #f2f7f4;
+}
+.queueSheet .queueItem {
+  overflow-wrap: anywhere;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  margin: 0;
+  padding: 22px;
+  display: grid;
+  align-items: center;
+  gap: 18px;
+  grid-template-columns: 150px minmax(130px, 1fr) minmax(360px, 1.8fr) auto;
+}
+.queueItem + .queueItem {
+  border-top: 1px solid var(--edge);
+}
+.queueItem .posCode {
+  font-size: 21px;
+  line-height: 1.2;
+  letter-spacing: 0.01em;
+}
+.queueFigures {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.queueFigures dt {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.queueFigures dd {
+  font-weight: 630;
+  font-size: 14px;
+  margin: 4px 0 0;
+  text-align: left;
+}
+.queueFigures div:last-child dd {
+  color: var(--green);
+}
+.approveRequest {
+  grid-column: 1/-1;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  border-top: 1px solid var(--edge);
+  padding-top: 16px;
+}
+.approveRequest p {
+  margin: 0 auto 0 0;
+  font-size: 14px;
+}
+.approveRequest button {
+  flex-shrink: 0;
+}
+.partnerHome .outletEditor {
+  margin: 24px 0 0;
+}
+.partnerHome .outletEditor form {
+  display: grid;
+  gap: 14px;
+  justify-items: start;
+  margin-bottom: 24px;
+}
+.partnerHome .outletEditor label {
+  width: 100%;
+  margin: 0;
+}
+.partnerHome .outletEditor h3,
+.partnerHome .accountSettings {
+  border-top: 1px solid var(--edge);
+  padding-top: 20px;
+  margin-top: 20px;
+}
+.partnerHome .outletManagement p,
+.partnerHome .profileCard p {
+  font-size: 14px;
+  color: var(--muted);
+}
+.partnerHome .profileCard dl {
+  display: grid;
+  gap: 14px;
+  margin: 24px 0;
+}
+.partnerHome .profileCard dl div {
+  display: grid;
+  grid-template-columns: 90px 1fr;
+}
+.partnerHome .profileCard dd {
+  margin: 0;
+  text-align: left;
+  font-weight: 550;
+}
+.partnerHome .profileCard dt {
+  color: var(--muted);
+}
+.partnerHome .profileCard .accountSettings {
+  padding-inline: 0;
+  border: 0;
+  border-top: 1px solid var(--edge);
+  border-radius: 0;
+  max-width: none;
+}
+.partnerHome .profileCard form {
+  max-width: 410px;
+}
+.partnerHome .profileCard form button,
+.partnerHome .billReceipt button,
+.partnerHome .dialogBody button {
+  margin: 8px 8px 0 0;
+}
+.partnerShell .campaignCopyright {
+  border-top: 1px solid var(--edge);
+}
+@media (max-width: 980px) {
+  .queueSheet .queueItem {
+    grid-template-columns: 1fr 1fr;
+  }
+  .queueFigures {
+    grid-column: 1/-1;
+    border-block: 1px solid #e7eeea;
+    padding: 14px 0;
+  }
+  .queueItem > button {
+    grid-column: 1/-1;
+    width: 100%;
+  }
+  .approveRequest {
+    border: 0;
+    flex-wrap: wrap;
+    padding: 0;
+  }
+  .approveRequest p {
+    width: 100%;
+  }
+}
+@media (max-width: 650px) {
+  .partnerShell {
+    --gutter: 16px;
+  }
+  .partnerShell > header {
+    height: 58px;
+  }
+  .partnerShell > header .hostingLogo {
+    width: 124px;
+  }
+  .partnerShell .operatorName,
+  .partnerShell .portalName {
+    display: none;
+  }
+  .partnerShell .headerActions .quiet {
+    border: 0;
+    padding: 6px 0;
+    font-size: 13px;
+  }
+  .partnerNav > div {
+    gap: 0;
+    justify-content: space-between;
+  }
+  .partnerNav a {
+    flex: 1;
+    gap: 5px;
+    flex-direction: column;
+    font-size: 12px;
+    padding: 12px 4px 9px;
+  }
+  .partnerShell .partnerHome {
+    padding-block: 24px 32px;
+  }
+  .queueToolbar {
+    margin-bottom: 16px;
+    align-items: start;
+  }
+  .queueToolbar button.quiet {
+    padding: 8px;
+    font-size: 12px;
+    gap: 5px;
+  }
+  .queueToolbar small,
+  .queueItem small {
+    font-size: 12px;
+  }
+  .branchFilter,
+  .queueSheet .queueItem {
+    padding: 15px;
+    gap: 12px;
+  }
+  .branchFilter svg {
+    display: none;
+  }
+  .queueIdentity,
+  .queueCustomer {
+    grid-column: 1/-1;
+  }
+  .queueIdentity {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .queueFigures {
+    gap: 7px;
+  }
+  .queueFigures dd {
+    font-size: 13px;
+  }
+  .approveRequest button {
+    flex: 1 1 auto;
+  }
+  .partnerHome .outletEditor form button {
+    width: 100%;
+  }
+  .partnerShell :is(input:not([type='checkbox']), select) {
+    font-size: 16px;
+  }
+}
+
+.partnerHome .statementHeading a {
+  font-size: 13px;
+  color: var(--green);
+}
+.partnerHome .statementTable button.quiet {
+  padding: 8px 10px;
+}
+@media (max-width: 365px) {
+  .partnerShell {
+    --gutter: 12px;
+  }
+  .partnerNav a {
+    font-size: 11px;
+    padding-inline: 2px;
+  }
+  .queueToolbar button.quiet {
+    font-size: 0;
+    gap: 0;
+    padding: 9px;
+  }
+  .queueToolbar button.quiet svg {
+    height: 18px;
+    width: 18px;
+  }
+}
+.queueFigures > div {
+  display: grid;
+  grid-template-rows: 1fr auto;
+}
+@media (max-width: 365px) {
+  .queueFigures {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .queueFigures > div {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .queueFigures dd {
+    margin: 0;
+  }
+}

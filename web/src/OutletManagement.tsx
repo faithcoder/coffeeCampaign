@@ -17,7 +17,7 @@ export function OutletManagement({ api }: { api: Api }) {
   return (
     <section className="outletManagement">
       <h2>Branch management</h2>
-      <p>Manage only your assigned branches. PINs and verification codes are never included in a standee.</p>
+      <p>Choose a branch to update its address, change the cashier PIN or print its QR code.</p>
       {error && (
         <p className="error" role="alert">
           {error}
