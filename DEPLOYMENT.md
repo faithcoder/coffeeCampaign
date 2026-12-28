@@ -1,5 +1,7 @@
 # Coffee Campaign deployment
 
+Follow [Development standards](DEVELOPMENT_GUIDELINES.md) before release. Run the frontend build before PHPUnit. The Enhance build uses `php artisan campaign:check-build` before linking shared settings and again with `--cached` after optimization. Keep HTML and API responses uncached and disable script rewriting. Check that two fresh page loads have different CSP nonces, each matching its own module script. Restore the previous release if the entry script fails to load. Do not weaken the script policy to recover a failed build.
+
 For optional [live SMTP and BulkSMSBD delivery](docs/enhance-delivery.md), use the owner switch after setup. The default installation keeps messages local.
 
 ## Direct Enhance Test release
@@ -17,6 +19,8 @@ Use Node 22.12 or later in the 22 series, PHP 8.4 or 8.5 with `pdo_mysql` and GD
 ```sh
 python3 -I -c 'import hashlib; assert hasattr(hashlib, "scrypt")'
 npm ci
+npm run quality:install
+npm run quality
 npm run build
 composer --working-dir=laravel install --no-interaction
 (cd laravel && vendor/bin/pint --test app bootstrap/app.php bootstrap/providers.php config routes tests public/index.php artisan && vendor/bin/phpunit)

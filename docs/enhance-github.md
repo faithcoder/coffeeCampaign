@@ -24,6 +24,7 @@ node -v
 npm -v
 command -v php
 command -v flock
+command -v python3
 umask 077
 mkdir -p campaign-shared/private campaign-shared/logs
 chmod 700 campaign-shared campaign-shared/private campaign-shared/logs
@@ -32,23 +33,30 @@ cd campaign-shared
 
 ## 2. Prepare the persistent environment once
 
-Copy the full text of [laravel/enhance.env.example](../laravel/enhance.env.example) from the GitHub branch into **template.env** using `nano template.env`. In the same private SSH session run
+Copy the full text of [laravel/enhance.env.example](../laravel/enhance.env.example) from the GitHub branch into **template.env** using `nano template.env`. Use Python 3 for this one-time setup. In the same private SSH session run
 
 ```sh
-php -r '
-$s = file_get_contents("template.env");
-if (!$s || !str_contains($s, "APP_ENV=enhance")) exit(1);
-$values = ["APP_KEY"=>"base64:".base64_encode(random_bytes(32)),
-"TEST_SIGNING_SECRET"=>bin2hex(random_bytes(32)),
-"TEST_ENCRYPTION_KEY"=>bin2hex(random_bytes(32)),
-"TEST_STORAGE_ROOT"=>getcwd()."/private"];
-foreach ($values as $key=>$value) {
-    $s = preg_replace_callback("/^".$key."=\\r?$/m", fn()=> $key."=".$value, $s, -1, $n);
-    if ($n !== 1) exit(1);
+python3 - <<'PYTHON'
+from pathlib import Path
+import base64, secrets
+
+template = Path("template.env").read_text()
+if "APP_ENV=enhance" not in template.splitlines():
+    raise SystemExit("Check the Enhance template")
+settings = {
+    "APP_KEY": "base64:" + base64.b64encode(secrets.token_bytes(32)).decode(),
+    "TEST_SIGNING_SECRET": secrets.token_hex(32),
+    "TEST_ENCRYPTION_KEY": secrets.token_hex(32),
+    "TEST_STORAGE_ROOT": str(Path("private").resolve(strict=True)),
 }
-$file = fopen(".env", "x");
-if (!$file || fwrite($file, $s) !== strlen($s)) exit(1);
-'
+lines = template.splitlines()
+for key, value in settings.items():
+    if lines.count(key + "=") != 1:
+        raise SystemExit("Expected one empty entry for " + key)
+    lines[lines.index(key + "=")] = key + "=" + value
+with Path(".env").open("x") as file:
+    file.write("\n".join(lines) + "\n")
+PYTHON
 chmod 600 .env
 nano .env
 ```

@@ -422,3 +422,11 @@ Vouchers → Issue voucher is the manual entry point. Enter recipient details or
 Requests defaults to pending reviews. Issued requests link to their voucher. Customers shows account totals, voucher history and the name editor. Redemption records include the POS code and amount paid. Integrations keeps unsigned and missing-invoice records separate from the approval queue. Approvals queue delivery through the existing worker. Check Deliveries for provider results and any skipped channel in the approval response.
 
 Verified the frontend build, Pint, PHPUnit (90 tests, 199 assertions), and the disposable MariaDB suite including individual and bulk notification checks, repeat issuance for one account, mobile browser coverage, receipt workflows and the restore drill. No external messages were sent during these checks.
+
+## Coding standards and security review
+
+Added DEVELOPMENT_GUIDELINES.md, an isolated ESLint and Prettier toolchain, GitHub quality checks and strict-type enforcement in Pint. Replaced most explicit TypeScript any annotations and documented the four remaining boundary exceptions. Moved delivery mode transactions into a service, added a delivery settings model with hidden credentials and moved standalone deployment PHP into Artisan. Updated Carbon to 3.17.0 after two Composer advisories.
+
+Added a fresh CSP nonce per page for the compiled module and tightened CSRF and Upmind header validation without changing the external request contract. Existing invoice deduplication and retry behavior remain in place. No database migrations, proxy changes or production credential changes.
+
+Local checks passed for type checking, ESLint, Prettier, build, Pint, PHPUnit (92 tests and 228 assertions), 32 Node tests, 18 database tests, Laravel and Chromium workflows, 57-migration restore and initial and repeat Enhance deployment rehearsals. Both npm dependency audits and the Composer audit reported no known advisories. No hosted tests or external deliveries were performed. GitHub CI execution and hosted security checks remain unverified until release.

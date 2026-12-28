@@ -1,2 +1,2 @@
-import {archive} from './release.mjs';
+import { archive } from './release.mjs';
 console.log(await archive());

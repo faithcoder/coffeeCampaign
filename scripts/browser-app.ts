@@ -5,7 +5,6 @@ import { createApp } from '../server/app.js';
 
 // Test-only loopback adapter. Forward the complete browser request to PHP.
 export function browserApp(db: Pool) {
-
   const port = Number(process.env.DRILL_AUTH_PORT);
   if (!port) return createApp(db);
   if (!process.env.TEST_DATABASE_SOCKET?.startsWith('/tmp/coffee-drill-'))

@@ -43,7 +43,11 @@ final class Upmind
         $stamp = $request->header('X-Upmind-Timestamp', '');
         $signature = $request->header('X-Upmind-Signature', '');
         $message = $stamp."\n".$request->method()."\n/".$request->path()."\n".$request->getContent();
-        if ($request->query->count() || !preg_match('/^[0-9]{10}$/D', $stamp)
+        if (config('campaign.intake') !== true || $request->query->count()
+            || count($request->headers->all('x-upmind-timestamp')) !== 1
+            || count($request->headers->all('x-upmind-signature')) !== 1
+            || !preg_match('/^[a-f0-9]{64}$/D', $signature)
+            || !preg_match('/^[0-9]{10}$/D', $stamp)
             || abs(time() - (int)$stamp) > 300
             || !hash_equals(hash_hmac('sha256', $message, config('campaign.upmind_key')), $signature)) {
             Access::reject(401, 'invalid_signature', 'Check request signature and timestamp.');

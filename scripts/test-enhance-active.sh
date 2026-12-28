@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/bash
 # Exercise the pre-build gates only. Never install packages or access MariaDB.
 set -euo pipefail
 export HOME

@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/bash
 # Enhance GitHub build command. Only Enhance changes deploys/current.
 set -euo pipefail
 umask 077
@@ -28,14 +28,11 @@ fi
 for tool in php composer node npm; do
     command -v "$tool" >/dev/null || die "Missing build tool: $tool"
 done
-node -e 'const [major,minor]=process.versions.node.split(".").map(Number); if (major!==22 || minor<12) process.exit(1)' ||
-    die 'Select Node 22.12+ within the 22 series for this build.'
-php -r 'exit(PHP_VERSION_ID >= 80400 && defined("PASSWORD_ARGON2ID") && extension_loaded("pdo_mysql")
-    && function_exists("imagecreatefromwebp") && function_exists("imagecreatefrompng") && function_exists("imagejpeg") ? 0 : 1);' ||
-    die 'Check PHP 8.4+, Argon2id, PDO MySQL and GD with WebP, PNG and JPEG.'
-php -r 'foreach (array_slice($argv, 1) as $file) {
-    if ((fileperms($file) & 0077) !== 0) exit(1);
-}' "$shared" "$shared/.env" "$shared/private" || die 'Use 700 for private directories and 600 for .env.'
+case "$(node -v)" in
+    v22.*) node_version="$(node -v)"; minor="${node_version#v22.}" ;;
+    *) die 'Select Node 22.12+ within the 22 series for this build.' ;;
+esac
+[[ "${minor%%.*}" -ge 12 ]] || die 'Select Node 22.12+ within the 22 series for this build.'
 
 npm ci --include=dev --no-audit --no-fund
 npm run typecheck
@@ -45,36 +42,10 @@ cd laravel
 composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader --no-progress
 composer check-platform-reqs --no-dev
 chmod -R u+rwX storage bootstrap/cache
+php artisan campaign:check-build "$shared"
 ln -s "$shared/.env" .env
-php -r '
-require "vendor/autoload.php";
-try {
-    $settings = Dotenv\Dotenv::parse(file_get_contents(".env"));
-} catch (Throwable $error) {
-    exit(1);
-}
-foreach ($settings as $key => $value) {
-    if (getenv($key) !== false && getenv($key) !== $value) {
-        fwrite(STDERR, "Conflicting build environment variable: ".$key.PHP_EOL);
-        exit(1);
-    }
-}
-' || die 'Check shared .env syntax and remove conflicting panel variables.'
 php artisan optimize
-# Check resolved config so a panel override cannot silently select a different profile.
-php -r '
-require "vendor/autoload.php";
-$app = require "bootstrap/app.php";
-$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
-if (!$app->configurationIsCached() || !$app->environment("enhance")
-    || config("filesystems.disks.local.root") !== $argv[1]
-    || !$app->routesAreCached()) exit(1);
-if (!$app->make(App\Services\Auth\ClientAddress::class)->validConfiguration()) {
-    fwrite(STDERR, "Set CLIENT_IP_MODE=direct with empty TRUSTED_PROXY_CIDRS, or proxy with verified CIDRs.".PHP_EOL);
-    exit(1);
-}
-$app->make("encrypter");
-' "$shared/private" || die 'Check the cached Enhance environment, IP mode, Test storage, APP_KEY and Upmind configuration.'
+php artisan campaign:check-build "$shared" --cached
 
 if (( $# )); then
     if [[ $1 == --upgrade-invoices ]]; then

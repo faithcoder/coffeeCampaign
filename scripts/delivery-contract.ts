@@ -32,14 +32,14 @@ try {
   await expectHttp(403, '/admin/inbox?page=1&q=', admin);
   await expectHttp(403, jobs, cashier);
   assert.equal((await send(settings, admin, undefined, reviewPort)).status, 503);
-  await expectHttp(422, settings + '/mode', admin, { mode: 'live', revision: 0 });
-  await expectHttp(403, settings + '/provider', admin, { channel: 'sms' });
+  await expectHttp(422, `${settings}/mode`, admin, { mode: 'live', revision: 0 });
+  await expectHttp(403, `${settings}/provider`, admin, { channel: 'sms' });
   const saved = await (await expectHttp(200, settings, admin)).json();
   assert.equal(saved.length, 2);
   for (const config of saved) {
     const { configured, ...data } = config;
     assert(configured && !('secret' in config) && !('encrypted_secret' in config));
-    const secret = ' ' + randomUUID() + ' ';
+    const secret = ` ${randomUUID()} `;
     const result = await (await expectHttp(200, settings, admin, { ...data, secret })).json();
     assert(!JSON.stringify(result).includes(secret.trim()));
     await expectHttp(409, settings, admin, { ...data, secret: '' });
@@ -58,10 +58,10 @@ try {
       data.channel,
     ]);
     const check = { channel: data.channel, revision: current.revision };
-    await expectHttp(200, settings + '/check', admin, check);
+    await expectHttp(200, `${settings}/check`, admin, check);
     const sample = { ...check, sampleId: randomUUID() };
-    await expectHttp(200, settings + '/sample', admin, sample);
-    await expectHttp(200, settings + '/sample', admin, sample);
+    await expectHttp(200, `${settings}/sample`, admin, sample);
+    await expectHttp(200, `${settings}/sample`, admin, sample);
     const events = await rows(db, 'SELECT payload FROM delivery_outbox WHERE delivery_key=?', [
       `preview:${admin.id}:${data.channel}:${sample.sampleId}`,
     ]);
@@ -78,20 +78,29 @@ try {
   const templates = '/admin/templates';
   const items = await (await expectHttp(200, templates, admin)).json();
   assert.equal(items.length, 12);
-  const email=items.find((t:any)=>t.name==='ready_voucher');
+  const email = items.find((t: { name: string; variant?: string }) => t.name === 'ready_voucher');
   assert(email.required.includes('{code}'));
-  const version=templates+'/ready_voucher:Weekend';
-  const copy={body:email.body,subject:'Your weekend voucher',revision:0};
-  await expectHttp(200,version,admin,copy);
-  await expectHttp(409,version,admin,copy);
-  await expectHttp(422,version,admin,{...copy,revision:1,subject:'line\nBcc: invalid'});
-  await expectHttp(422,templates+'/sms_login',admin,{body:'Change {code}',revision:0});
-  const savedTemplates=await (await expectHttp(200,templates,admin)).json();
-  assert.equal(savedTemplates.find((t:any)=>t.variant==='Weekend').subject,copy.subject);
-  assert.equal(savedTemplates.find((t:any)=>t.name==='ready_voucher').subject,email.subject);
-  await expectHttp(200,templates+'/manual_voucher:Short',admin,{body:'{invoice} {code} {expiry} {url}',revision:0});
-  const edit = templates + '/voucher_expiry';
-  await expectHttp(422, edit + '/preview', admin, { body: '{url} {url}' });
+  const version = `${templates}/ready_voucher:Weekend`;
+  const copy = { body: email.body, subject: 'Your weekend voucher', revision: 0 };
+  await expectHttp(200, version, admin, copy);
+  await expectHttp(409, version, admin, copy);
+  await expectHttp(422, version, admin, { ...copy, revision: 1, subject: 'line\nBcc: invalid' });
+  await expectHttp(422, `${templates}/sms_login`, admin, { body: 'Change {code}', revision: 0 });
+  const savedTemplates = await (await expectHttp(200, templates, admin)).json();
+  assert.equal(
+    savedTemplates.find((t: { name: string; variant?: string }) => t.variant === 'Weekend').subject,
+    copy.subject,
+  );
+  assert.equal(
+    savedTemplates.find((t: { name: string; variant?: string }) => t.name === 'ready_voucher').subject,
+    email.subject,
+  );
+  await expectHttp(200, `${templates}/manual_voucher:Short`, admin, {
+    body: '{invoice} {code} {expiry} {url}',
+    revision: 0,
+  });
+  const edit = `${templates}/voucher_expiry`;
+  await expectHttp(422, `${edit}/preview`, admin, { body: '{url} {url}' });
   const update = { body: 'Expiring soon. {url}', revision: 0 };
   await race(send(edit, admin, update), send(edit, other, update, second));
   const [voucher] = await rows(db, "SELECT id FROM vouchers WHERE state='available' LIMIT 1");
@@ -110,16 +119,16 @@ try {
   const reminders = await rows(
     db,
     'SELECT payload FROM message_inbox WHERE delivery_key IN (?,?) ORDER BY delivery_key',
-    ['expiry:' + voucher.id, 'receipt:' + missing.id],
+    [`expiry:${voucher.id}`, `receipt:${missing.id}`],
   );
   assert.equal(reminders.length, 2);
   assert.match(reminders[0].payload.message, /^Expiring soon\./);
-  assert(reminders[1].payload.url.endsWith('?receipt=' + missing.id));
+  assert(reminders[1].payload.url.endsWith(`?receipt=${missing.id}`));
   const [event] = await rows(
     db,
     "SELECT payload FROM delivery_outbox WHERE kind='upmind' AND delivery_key LIKE 'redemption:%' LIMIT 1",
   );
-  const reference = 'HC-' + randomUUID();
+  const reference = `HC-${randomUUID()}`;
   const callback = await job(
     randomUUID(),
     { ...event.payload, redemption: { ...event.payload.redemption, reference }, testTimeoutAfterStore: true },
@@ -142,12 +151,12 @@ try {
     'INSERT INTO delivery_attempts(token,job_id,attempt_no,started_at) VALUES(?,?,1,UTC_TIMESTAMP(3)-INTERVAL 31 SECOND)',
     [token, expired],
   );
-  const processPath = jobs + '/process';
+  const processPath = `${jobs}/process`;
   const results = await Promise.all([send(processPath, admin, {}), send(processPath, other, {}, second)]);
   const counts = await Promise.all(results.map((r) => r.json()));
   assert.equal(counts[0].processed + counts[1].processed, 5);
-  const status = async (id: string) => (await expectHttp(200, jobs + '/' + id + '/status', admin)).json();
-  const attempts = async (id: string) => (await expectHttp(200, jobs + '/' + id + '/attempts', admin)).json();
+  const status = async (id: string) => (await expectHttp(200, `${jobs}/${id}/status`, admin)).json();
+  const attempts = async (id: string) => (await expectHttp(200, `${jobs}/${id}/attempts`, admin)).json();
   assert.equal((await status(suppressed)).state, 'failed');
   assert.equal((await attempts(expired))[0].outcome, 'expired');
   assert.equal((await attempts(callback))[0].http_status, 504);
@@ -169,20 +178,20 @@ try {
     (await rows(db, 'SELECT reference FROM fake_upmind_events WHERE reference=?', [reference])).length,
     1,
   );
-  const logs = await (await expectHttp(200, jobs + '?state=failed', admin)).text();
+  const logs = await (await expectHttp(200, `${jobs}?state=failed`, admin)).text();
   assert(!logs.includes('Private rehearsal') && !logs.includes('payload'));
-  const resend = jobs + '/' + failed + '/resend';
+  const resend = `${jobs}/${failed}/resend`;
   const reason = { reason: 'Reconciled local failure' };
   await race(send(resend, admin, reason), send(resend, other, reason, second), 202);
-  const otp = await job('otp:' + randomUUID(), { code: '000000' });
+  const otp = await job(`otp:${randomUUID()}`, { code: '000000' });
   await db.execute("UPDATE delivery_outbox SET state='failed' WHERE id=?", [otp]);
-  await expectHttp(409, jobs + '/' + otp + '/resend', admin, reason);
+  await expectHttp(409, `${jobs}/${otp}/resend`, admin, reason);
   await db.execute(
     'UPDATE sessions SET authenticated_at=UTC_TIMESTAMP()-INTERVAL 16 MINUTE WHERE user_id=?',
     [other.id],
   );
   await expectHttp(403, edit, other, update);
-  await expectHttp(403, settings + '/check', other, { channel: 'sms', revision: 1 });
+  await expectHttp(403, `${settings}/check`, other, { channel: 'sms', revision: 1 });
   await db.execute(
     "INSERT INTO delivery_mode(id,mode) VALUES (1,'live') ON DUPLICATE KEY UPDATE mode='live'",
   );

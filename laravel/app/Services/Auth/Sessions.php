@@ -73,7 +73,9 @@ final class Sessions
             || ($user->auth_channel === 'local_admin' && (!$this->localAllowed($request) || $user->role !== 'admin' || $user->email !== Access::DEMO))) {
             Access::reject(401, 'authentication_required', 'Sign in to continue.');
         }
-        if (!$request->isMethodSafe() && !hash_equals($user->csrf_token, (string)$request->header('X-CSRF-Token'))) {
+        if (!$request->isMethodSafe() && (count($request->headers->all('x-csrf-token')) !== 1
+            || !is_string($user->csrf_token) || $user->csrf_token === ''
+            || !hash_equals($user->csrf_token, (string)$request->header('X-CSRF-Token')))) {
             Access::reject(403, 'csrf_failed', 'Refresh the page and try again.');
         }
         $user->staffAccess = $user->role === 'admin' && (str_starts_with($token, 'staff-') || str_starts_with($token, 'owner-'));

@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/bash
 # Called inside the socket-only MariaDB drill with an empty github_test database.
 set -euo pipefail
 umask 077
@@ -12,16 +12,22 @@ export COMPOSER_HOME="$(composer config --global home)"
 export HOME="$1/website"
 shared="$HOME/campaign-shared"
 mkdir -p "$shared/private" "$HOME/deploys"
-php -r '
-$s=file_get_contents("laravel/enhance.env.example");
-foreach (["APP_KEY"=>"base64:".base64_encode(random_bytes(32)), "TEST_SIGNING_SECRET"=>bin2hex(random_bytes(32)),
-    "TEST_ENCRYPTION_KEY"=>bin2hex(random_bytes(32)), "DB_HOST"=>"localhost", "DB_DATABASE"=>"github_test",
-    "DB_USERNAME"=>"root", "DB_SOCKET"=>$argv[1], "TEST_STORAGE_ROOT"=>$argv[2],
-    "CLIENT_IP_MODE"=>"direct", "TRUSTED_PROXY_CIDRS"=>""] as $key=>$value) {
-    $s=preg_replace("/^".$key."=.*$/m", $key."=".$value, $s);
+python3 - "$1/mysql.sock" "$shared/private" "$shared/.env" <<'PYTHON'
+import base64, secrets, sys
+from pathlib import Path
+
+values = {
+    "APP_KEY": "base64:" + base64.b64encode(secrets.token_bytes(32)).decode(),
+    "TEST_SIGNING_SECRET": secrets.token_hex(32), "TEST_ENCRYPTION_KEY": secrets.token_hex(32),
+    "DB_HOST": "localhost", "DB_DATABASE": "github_test", "DB_USERNAME": "root",
+    "DB_SOCKET": sys.argv[1], "TEST_STORAGE_ROOT": sys.argv[2],
+    "CLIENT_IP_MODE": "direct", "TRUSTED_PROXY_CIDRS": "",
 }
-fwrite(fopen($argv[3],"x"),$s);
-' "$1/mysql.sock" "$shared/private" "$shared/.env"
+with Path(sys.argv[3]).open("x") as output:
+    for line in Path("laravel/enhance.env.example").read_text().splitlines():
+        key = line.partition("=")[0]
+        print(f"{key}={values[key]}" if key in values else line, file=output)
+PYTHON
 cp "$shared/.env" "$1/original.env"
 echo test > "$shared/private/marker"
 for release in first second; do

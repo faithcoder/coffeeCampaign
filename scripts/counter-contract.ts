@@ -40,139 +40,226 @@ try {
   await expectHttp(409, business, cashier, rename);
   await db.execute('UPDATE outlets SET phone=?,phone_verified=1 WHERE id=?', ['+8801700000001', outletId]);
 
-  const payload = { ...signed(customer.email),customerId:'000123',amountMinor:1501,currency:'USD',
-    paymentStatus:'paid',paidAt:new Date().toISOString().slice(0,19)+'Z' };
-  const call = (value:object, stamp=Math.floor(Date.now()/1000), tamper=false, port=first) => {
-    const path='/api/integrations/upmind/v2/vouchers';
-    const method='POST', body=JSON.stringify(value);
-    const signature=createHmac('sha256',process.env.UPMIND_SIGNING_SECRET!).update([stamp,method,path,body].join('\n')).digest('hex');
-    return fetch('http://127.0.0.1:'+port+path,{method, headers:{'Content-Type':'application/json',
-      'X-Upmind-Timestamp':String(stamp),'X-Upmind-Signature':signature},
-      body:tamper?body.replace('1501','1502')+' ':body});
+  const payload = {
+    ...signed(customer.email),
+    customerId: '000123',
+    amountMinor: 1501,
+    currency: 'USD',
+    paymentStatus: 'paid',
+    paidAt: `${new Date().toISOString().slice(0, 19)}Z`,
   };
-  assert.equal((await fetch('http://127.0.0.1:'+first+'/api/integrations/upmind/v2/rule')).status,404);
-  const sync={purpose:'customer_sync',email:customer.email,customerId:'C-0912'};
-  assert.equal((await call(sync,undefined,true)).status,401);
-  assert.equal((await call(sync,1234567890)).status,401);
-  assert.equal((await call({...sync,purpose:'unknown'})).status,422);
-  const syncResult=await call(sync);
-  assert.equal(syncResult.status,202);
-  assert.deepEqual(await syncResult.json(),{status:'received'});
-  const syncNumbers=[randomUUID(),randomUUID()];
-  for(const invoiceNumber of syncNumbers){
-    const record={...sync,invoiceNumber,phone:'01700-000000'};
-    assert.equal((await call(record)).status,202);
-    assert.equal((await call(record)).status,202);
-    assert.equal((await call({...record,email:admin.email})).status,409);
+  const call = (value: object, stamp = Math.floor(Date.now() / 1000), tamper = false, port = first) => {
+    const path = '/api/integrations/upmind/v2/vouchers';
+    const method = 'POST',
+      body = JSON.stringify(value);
+    const signature = createHmac('sha256', process.env.UPMIND_SIGNING_SECRET!)
+      .update([stamp, method, path, body].join('\n'))
+      .digest('hex');
+    return fetch(`http://127.0.0.1:${port}${path}`, {
+      method,
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Upmind-Timestamp': String(stamp),
+        'X-Upmind-Signature': signature,
+      },
+      body: tamper ? `${body.replace('1501', '1502')} ` : body,
+    });
+  };
+  assert.equal((await fetch(`http://127.0.0.1:${first}/api/integrations/upmind/v2/rule`)).status, 404);
+  const sync = { purpose: 'customer_sync', email: customer.email, customerId: 'C-0912' };
+  assert.equal((await call(sync, undefined, true)).status, 401);
+  assert.equal((await call(sync, 1234567890)).status, 401);
+  assert.equal((await call({ ...sync, purpose: 'unknown' })).status, 422);
+  const syncResult = await call(sync);
+  assert.equal(syncResult.status, 202);
+  assert.deepEqual(await syncResult.json(), { status: 'received' });
+  const syncNumbers = [randomUUID(), randomUUID()];
+  for (const invoiceNumber of syncNumbers) {
+    const record = { ...sync, invoiceNumber, phone: '01700-000000' };
+    assert.equal((await call(record)).status, 202);
+    assert.equal((await call(record)).status, 202);
+    assert.equal((await call({ ...record, email: admin.email })).status, 409);
   }
-  const synced=await rows(db,"SELECT * FROM invoice_requests WHERE upmind_customer_id='C-0912' ORDER BY id");
-  assert.equal(synced.length,2);
-  assert(synced.every(r=>r.reason==='customer_sync'&&r.state==='pending_review'&&r.paid_usd_cents===null));
-  const ids= synced.map(r=>r.id);
-  const batch='/admin/requests/approve', approval={ids,confirmed:true};
-  await expectHttp(403,'/admin/requests/'+ids[0]+'/decision',await actor('admin'),{decision:'approve'});
-  await expectHttp(403,batch,cashier,approval);
-  await expectHttp(422,batch,admin,{...approval,ids:[ids[0],ids[0]]});
-  await expectHttp(422,batch,admin,{...approval,confirmed:false});
-  await expectHttp(409,batch,admin,{...approval,ids:[ids[0],'ffffffff-ffff-4fff-8fff-ffffffffffff']});
-  assert.equal((await rows(db,'SELECT * FROM vouchers WHERE request_id=?',[ids[0]])).length,0);
-  await expectHttp(200,batch,admin,approval);
-  await expectHttp(409,batch,admin,approval);
-  assert.equal((await rows(db,"SELECT * FROM vouchers WHERE request_id IN (?,?)",ids)).length,2);
-  assert.equal((await rows(db,"SELECT * FROM audit_events WHERE action='request.approve' AND entity_id IN (?,?)",ids)).length,2);
-  async function notifications(id:string){
-    return rows(db,`SELECT d.kind, d.payload, v.code FROM vouchers v JOIN delivery_outbox d
+  const synced = await rows(
+    db,
+    "SELECT * FROM invoice_requests WHERE upmind_customer_id='C-0912' ORDER BY id",
+  );
+  assert.equal(synced.length, 2);
+  assert(
+    synced.every(
+      (r) => r.reason === 'customer_sync' && r.state === 'pending_review' && r.paid_usd_cents === null,
+    ),
+  );
+  const ids = synced.map((r) => r.id);
+  const batch = '/admin/requests/approve',
+    approval = { ids, confirmed: true };
+  await expectHttp(403, `/admin/requests/${ids[0]}/decision`, await actor('admin'), { decision: 'approve' });
+  await expectHttp(403, batch, cashier, approval);
+  await expectHttp(422, batch, admin, { ...approval, ids: [ids[0], ids[0]] });
+  await expectHttp(422, batch, admin, { ...approval, confirmed: false });
+  await expectHttp(409, batch, admin, { ...approval, ids: [ids[0], 'ffffffff-ffff-4fff-8fff-ffffffffffff'] });
+  assert.equal((await rows(db, 'SELECT * FROM vouchers WHERE request_id=?', [ids[0]])).length, 0);
+  await expectHttp(200, batch, admin, approval);
+  await expectHttp(409, batch, admin, approval);
+  assert.equal((await rows(db, 'SELECT * FROM vouchers WHERE request_id IN (?,?)', ids)).length, 2);
+  assert.equal(
+    (await rows(db, "SELECT * FROM audit_events WHERE action='request.approve' AND entity_id IN (?,?)", ids))
+      .length,
+    2,
+  );
+  async function notifications(id: string) {
+    return rows(
+      db,
+      `SELECT d.kind, d.payload, v.code FROM vouchers v JOIN delivery_outbox d
       ON d.delivery_key IN (CONCAT('voucher-ready:',v.id),CONCAT('manual-voucher:',v.id))
-      WHERE v.request_id=? ORDER BY d.kind`,[id]);
+      WHERE v.request_id=? ORDER BY d.kind`,
+      [id],
+    );
   }
-  for(const id of ids){
-    const jobs=await notifications(id);
-    assert.deepEqual(jobs.map(j=>j.kind).sort(),['email','sms']);
-    for(const job of jobs){
-      assert.equal(job.payload.to,job.kind==='sms'?'+8801700000000':customer.email);
+  for (const id of ids) {
+    const jobs = await notifications(id);
+    assert.deepEqual(jobs.map((j) => j.kind).sort(), ['email', 'sms']);
+    for (const job of jobs) {
+      assert.equal(job.payload.to, job.kind === 'sms' ? '+8801700000000' : customer.email);
       assert(job.payload.message.includes(job.code));
     }
   }
-  for(const decision of ['approve','reject']){
-    const invoiceNumber=randomUUID();
-    assert.equal((await call({...sync,invoiceNumber,phone:'+8801700000000'})).status,202);
-    const [entry]=await rows(db,'SELECT id FROM invoice_requests WHERE invoice_number=?',[invoiceNumber]);
-    await expectHttp(200,'/admin/requests/'+entry.id+'/decision',admin,{decision});
-    const [result]=await rows(db,'SELECT state FROM invoice_requests WHERE id=?',[entry.id]);
-    assert.equal(result.state,decision==='approve'?'issued':'rejected');
-    assert.equal((await notifications(entry.id)).length,decision==='approve'?2:0);
+  for (const decision of ['approve', 'reject']) {
+    const invoiceNumber = randomUUID();
+    assert.equal((await call({ ...sync, invoiceNumber, phone: '+8801700000000' })).status, 202);
+    const [entry] = await rows(db, 'SELECT id FROM invoice_requests WHERE invoice_number=?', [invoiceNumber]);
+    await expectHttp(200, `/admin/requests/${entry.id}/decision`, admin, { decision });
+    const [result] = await rows(db, 'SELECT state FROM invoice_requests WHERE id=?', [entry.id]);
+    assert.equal(result.state, decision === 'approve' ? 'issued' : 'rejected');
+    assert.equal((await notifications(entry.id)).length, decision === 'approve' ? 2 : 0);
   }
-  const missing=randomUUID();
-  assert.equal((await call({...sync,invoiceNumber:missing})).status,202);
-  const [noPhone]=await rows(db,'SELECT id FROM invoice_requests WHERE invoice_number=?',[missing]);
-  const skipped=await expectHttp(200,'/admin/requests/'+noPhone.id+'/decision',admin,{decision:'approve'});
-  assert.equal((await skipped.json()).smsQueued,false);
-  assert.deepEqual((await notifications(noPhone.id)).map(j=>j.kind),['email']);
-  const verified=await actor('customer');
-  const verifiedPhone='+8801899887701';
-  await db.execute("INSERT INTO contacts(id,user_id,kind,value,verified_at) VALUES (?,?,'phone',?,UTC_TIMESTAMP())",[randomUUID(),verified.id,verifiedPhone]);
-  for (const [recipient,number] of [[customer.email,verifiedPhone],[verified.email,'01700000000']]){
-    const invoiceNumber=randomUUID();
-    assert.equal((await call({purpose:'customer_sync',email:recipient,invoiceNumber,phone:number})).status,202);
-    const [record]=await rows(db,'SELECT id FROM invoice_requests WHERE invoice_number=?',[invoiceNumber]);
-    await expectHttp(200,'/admin/requests/'+record.id+'/decision',admin,{decision:'approve'});
-    const sms=(await notifications(record.id)).filter(j=>j.kind==='sms');
-    assert.deepEqual(sms.map(j=>j.payload.to),recipient===verified.email?[verifiedPhone]:[]);
+  const missing = randomUUID();
+  assert.equal((await call({ ...sync, invoiceNumber: missing })).status, 202);
+  const [noPhone] = await rows(db, 'SELECT id FROM invoice_requests WHERE invoice_number=?', [missing]);
+  const skipped = await expectHttp(200, `/admin/requests/${noPhone.id}/decision`, admin, {
+    decision: 'approve',
+  });
+  assert.equal((await skipped.json()).smsQueued, false);
+  assert.deepEqual(
+    (await notifications(noPhone.id)).map((j) => j.kind),
+    ['email'],
+  );
+  const verified = await actor('customer');
+  const verifiedPhone = '+8801899887701';
+  await db.execute(
+    "INSERT INTO contacts(id,user_id,kind,value,verified_at) VALUES (?,?,'phone',?,UTC_TIMESTAMP())",
+    [randomUUID(), verified.id, verifiedPhone],
+  );
+  for (const [recipient, number] of [
+    [customer.email, verifiedPhone],
+    [verified.email, '01700000000'],
+  ]) {
+    const invoiceNumber = randomUUID();
+    assert.equal(
+      (await call({ purpose: 'customer_sync', email: recipient, invoiceNumber, phone: number })).status,
+      202,
+    );
+    const [record] = await rows(db, 'SELECT id FROM invoice_requests WHERE invoice_number=?', [
+      invoiceNumber,
+    ]);
+    await expectHttp(200, `/admin/requests/${record.id}/decision`, admin, { decision: 'approve' });
+    const sms = (await notifications(record.id)).filter((j) => j.kind === 'sms');
+    assert.deepEqual(
+      sms.map((j) => j.payload.to),
+      recipient === verified.email ? [verifiedPhone] : [],
+    );
   }
   // Recreate two pre-upgrade inbox-only records in the isolated drill.
-  for(const invoiceNumber of ['SYNC-REVIEW-101','SYNC-REVIEW-102']){
-    assert.equal((await call({...sync,invoiceNumber,customerName:'Review Customer',phone:'+8801700000000'})).status,202);
-    await db.execute("DELETE FROM invoice_requests WHERE invoice_number=? AND reason='customer_sync'",[invoiceNumber]);
+  for (const invoiceNumber of ['SYNC-REVIEW-101', 'SYNC-REVIEW-102']) {
+    assert.equal(
+      (await call({ ...sync, invoiceNumber, customerName: 'Review Customer', phone: '+8801700000000' }))
+        .status,
+      202,
+    );
+    await db.execute("DELETE FROM invoice_requests WHERE invoice_number=? AND reason='customer_sync'", [
+      invoiceNumber,
+    ]);
   }
-  const upgrade={...payload,...signed(customer.email),customerId:'sync-upgrade',amountMinor:1};
-  assert.equal((await call({...sync,invoiceNumber:upgrade.invoiceNumber,customerId:upgrade.customerId})).status,202);
-  assert.equal((await (await call(upgrade)).json()).status,'rejected');
+  const upgrade = { ...payload, ...signed(customer.email), customerId: 'sync-upgrade', amountMinor: 1 };
+  assert.equal(
+    (await call({ ...sync, invoiceNumber: upgrade.invoiceNumber, customerId: upgrade.customerId })).status,
+    202,
+  );
+  assert.equal((await (await call(upgrade)).json()).status, 'rejected');
   await db.execute('UPDATE campaigns SET minimum_usd_cents=999 WHERE auto_slot=1');
-  assert.equal((await call({...payload,...signed(customer.email),amountMinor:1000})).status,201);
+  assert.equal((await call({ ...payload, ...signed(customer.email), amountMinor: 1000 })).status, 201);
   await db.execute('UPDATE campaigns SET minimum_usd_cents=2500 WHERE auto_slot=1');
-  assert.equal((await (await call({...payload,...signed(customer.email),amountMinor:2000})).json()).status,'rejected');
+  assert.equal(
+    (await (await call({ ...payload, ...signed(customer.email), amountMinor: 2000 })).json()).status,
+    'rejected',
+  );
   await db.execute('UPDATE campaigns SET minimum_usd_cents=1500 WHERE auto_slot=1');
-  assert.equal((await call(payload,1234567890)).status,401);
-  assert.equal((await call(payload,undefined,true)).status,401);
-  assert.equal((await call({...payload,validatedCode:'0'.repeat(64)})).status,401);
-  assert.equal((await call({...payload,paymentStatus:'unpaid'})).status,422);
-  assert.equal((await call({...payload,currency:'BDT'})).status,422);
-  const equal={...payload,...signed(customer.email),amountMinor:1500};
-  assert.equal((await (await call(equal)).json()).status,'rejected');
-  const issued=await Promise.all([call(payload),call(payload,undefined,false,second)]);
-  assert.deepEqual(issued.map(r=>r.status).sort(),[200,201]);
-  assert.equal((await call({...payload,customerId:'000124'})).status,409);
-  const list=await (await expectHttp(200,'/admin/list/requests?page=1&q=000123',admin)).json();
-  assert(list.items.some((r:any)=>r.invoice_number===payload.invoiceNumber&&r.upmind_customer_id==='000123'));
-  const {challengeId}=await (await expectHttp(200,'/auth/request',undefined,{email:customer.email})).json();
-  const [otp]=await rows(db,'SELECT payload FROM delivery_outbox WHERE delivery_key=?',['otp:'+challengeId]);
-  const login=await expectHttp(200,'/auth/verify',undefined,{challengeId,code:otp.payload.code});
-  customer.token=login.headers.get('set-cookie')!.split(';')[0].split('=')[1];
-  customer.csrf=(await login.json()).csrf;
+  assert.equal((await call(payload, 1234567890)).status, 401);
+  assert.equal((await call(payload, undefined, true)).status, 401);
+  assert.equal((await call({ ...payload, validatedCode: '0'.repeat(64) })).status, 401);
+  assert.equal((await call({ ...payload, paymentStatus: 'unpaid' })).status, 422);
+  assert.equal((await call({ ...payload, currency: 'BDT' })).status, 422);
+  const equal = { ...payload, ...signed(customer.email), amountMinor: 1500 };
+  assert.equal((await (await call(equal)).json()).status, 'rejected');
+  const issued = await Promise.all([call(payload), call(payload, undefined, false, second)]);
+  assert.deepEqual(issued.map((r) => r.status).sort(), [200, 201]);
+  assert.equal((await call({ ...payload, customerId: '000124' })).status, 409);
+  const list = await (await expectHttp(200, '/admin/list/requests?page=1&q=000123', admin)).json();
+  assert(
+    list.items.some(
+      (r: { invoice_number: string; upmind_customer_id: string }) =>
+        r.invoice_number === payload.invoiceNumber && r.upmind_customer_id === '000123',
+    ),
+  );
+  const { challengeId } = await (
+    await expectHttp(200, '/auth/request', undefined, { email: customer.email })
+  ).json();
+  const [otp] = await rows(db, 'SELECT payload FROM delivery_outbox WHERE delivery_key=?', [
+    `otp:${challengeId}`,
+  ]);
+  const login = await expectHttp(200, '/auth/verify', undefined, { challengeId, code: otp.payload.code });
+  customer.token = login.headers.get('set-cookie')!.split(';')[0].split('=')[1];
+  customer.csrf = (await login.json()).csrf;
   const [voucher] = await rows(
     db,
     'SELECT v.id FROM vouchers v JOIN invoice_requests i ON i.id=v.request_id WHERE i.invoice_number=?',
     [payload.invoiceNumber],
   );
-  await expectHttp(200,'/admin/templates/ready_voucher',admin,{
-    revision:0,subject:'Voucher for your visit',body:'Welcome {email}! {offer} {code} {expiry} {invoice} {url}',
+  await expectHttp(200, '/admin/templates/ready_voucher', admin, {
+    revision: 0,
+    subject: 'Voucher for your visit',
+    body: 'Welcome {email}! {offer} {code} {expiry} {invoice} {url}',
   });
-  await expectHttp(200,'/admin/templates/manual_voucher',admin,{
-    revision:0,body:'Redeem {code} by {expiry}. {invoice} {url}',
+  await expectHttp(200, '/admin/templates/manual_voucher', admin, {
+    revision: 0,
+    body: 'Redeem {code} by {expiry}. {invoice} {url}',
   });
-  const resend='/admin/vouchers/'+voucher.id+'/resend';
-  const resendData={channel:'email',reason:'Customer requested',requestId:randomUUID()};
-  await expectHttp(403,resend,customer,resendData);
-  await expectHttp(200,resend,admin,resendData);
-  await expectHttp(200,resend,admin,resendData);
-  await expectHttp(200,resend,admin,{...resendData,channel:'sms',requestId:randomUUID()});
-  assert.equal((await rows(db,"SELECT id FROM delivery_outbox WHERE delivery_key LIKE ?",['reissue:%:'+voucher.id+':%'])).length,2);
-  assert.equal((await rows(db,"SELECT id FROM delivery_outbox WHERE delivery_key=?",['voucher-ready:'+voucher.id])).length,1);
-  const sent=await rows(db,'SELECT kind,payload FROM delivery_outbox WHERE delivery_key LIKE ?', ['reissue:%:'+voucher.id+':%']);
-  const mail=sent.find(r=>r.kind==='email')!.payload;
-  assert.equal(mail.subject,'Voucher for your visit');
+  const resend = `/admin/vouchers/${voucher.id}/resend`;
+  const resendData = { channel: 'email', reason: 'Customer requested', requestId: randomUUID() };
+  await expectHttp(403, resend, customer, resendData);
+  await expectHttp(200, resend, admin, resendData);
+  await expectHttp(200, resend, admin, resendData);
+  await expectHttp(200, resend, admin, { ...resendData, channel: 'sms', requestId: randomUUID() });
+  assert.equal(
+    (
+      await rows(db, 'SELECT id FROM delivery_outbox WHERE delivery_key LIKE ?', [
+        `reissue:%:${voucher.id}:%`,
+      ])
+    ).length,
+    2,
+  );
+  assert.equal(
+    (await rows(db, 'SELECT id FROM delivery_outbox WHERE delivery_key=?', [`voucher-ready:${voucher.id}`]))
+      .length,
+    1,
+  );
+  const sent = await rows(db, 'SELECT kind,payload FROM delivery_outbox WHERE delivery_key LIKE ?', [
+    `reissue:%:${voucher.id}:%`,
+  ]);
+  const mail = sent.find((r) => r.kind === 'email')!.payload;
+  assert.equal(mail.subject, 'Voucher for your visit');
   assert(mail.message.includes(customer.email));
-  assert.match(sent.find(r=>r.kind==='sms')!.payload.message,/^Redeem HC-[0-9]{4} by/);
+  assert.match(sent.find((r) => r.kind === 'sms')!.payload.message, /^Redeem HC-[0-9]{4} by/);
   const request = { voucherId: voucher.id, outletId, bill: '400', acknowledged: true };
   await expectHttp(409, '/intents', customer, request);
   await expectHttp(200, `/admin/partner-outlets/${outletId}/publish`, admin, {});
@@ -194,7 +281,7 @@ try {
   const path = `/intents/${intent.id}/confirm`;
   await expectHttp(404, `/intents/${intent.id}`, outsider);
   await expectHttp(403, path, outsider, { idempotencyKey: randomUUID() });
-  await expectHttp(403, path, customer, { idempotencyKey: randomUUID(), pin: ' ' + pin });
+  await expectHttp(403, path, customer, { idempotencyKey: randomUUID(), pin: ` ${pin}` });
   const approvals = [{ idempotencyKey: randomUUID(), pin }, { idempotencyKey: randomUUID() }];
   const replies = await Promise.all([
     send(path, customer, approvals[0]),
@@ -221,7 +308,7 @@ try {
     `redemption:${result.id}`,
   ]);
   assert.equal(events.length, 2);
-  await expectHttp(409,resend,admin,{...resendData,requestId:randomUUID()});
+  await expectHttp(409, resend, admin, { ...resendData, requestId: randomUUID() });
   await expectHttp(200, '/admin/partner-memberships/remove', admin, membership);
   await expectHttp(401, '/partner/pending', cashier);
   await expectHttp(200, `${directory}/directory`, admin, { action: 'remove' });

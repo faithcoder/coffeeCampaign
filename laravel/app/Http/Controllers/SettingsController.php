@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Http\Controllers;
 
 use App\Models\CampaignUser;
+use App\Models\DeliverySetting;
+use App\Services\Delivery\ChangeDeliveryMode;
 use App\Services\Auth\Access;
 use App\Services\Counter\TestOutbox;
 use App\Services\Delivery\Credentials;
@@ -28,7 +30,7 @@ final class SettingsController
             return $actor->superUser;
         }
         return $actor->staffAccess || (!$this->provider->enabled('email') && !$this->provider->enabled('sms')
-            && !DB::table('users')->where(['email' => Access::OWNER, 'role' => 'admin'])->exists());
+            && !CampaignUser::query()->where(['email' => Access::OWNER, 'role' => 'admin'])->exists());
     }
 
     private function authorize(Request $request, bool $staff = false): string
@@ -67,7 +69,7 @@ final class SettingsController
 
     public function index(): JsonResponse
     {
-        $rows = DB::table('delivery_settings')->selectRaw('channel,revision,configuration,encrypted_secret IS NOT NULL AS configured')->get();
+        $rows = DeliverySetting::query()->selectRaw('channel,revision,configuration,encrypted_secret IS NOT NULL AS configured')->get();
         return response()->json($rows->map(fn ($row) => $this->credentials->listing($row)));
     }
 
@@ -78,56 +80,14 @@ final class SettingsController
         return response()->json($this->credentials->save($actor, $request->all()));
     }
 
-    public function mode(Request $request): JsonResponse
+    public function mode(Request $request, ChangeDeliveryMode $change): JsonResponse
     {
         $actor = $this->authorize($request, true);
         $data = $this->fields($request, [
             'mode' => 'required|in:test,live', 'revision' => 'required|integer:strict|min:0',
             'providers' => 'sometimes|array:email,sms',
         ]);
-        if ($data['mode'] === 'live' && !DeliveryPolicy::hosted()) {
-            Access::reject(422, 'restricted', 'Live delivery requires the Enhance site.');
-        }
-        if ($data['mode'] === 'live') {
-            Access::limit('delivery-enable:'.$actor, 10, 600);
-        }
-        return response()->json(DB::transaction(function () use ($actor, $data) {
-            DB::table('delivery_mode')->insertOrIgnore(['id' => 1]);
-            $mode = DB::table('delivery_mode')->where('id', 1);
-            if ($mode->lockForUpdate()->value('revision') !== $data['revision']) {
-                Access::reject(409, 'stale', 'Delivery mode changed. Refresh this page.');
-            }
-            if ($data['mode'] === 'live') {
-                $providers = DB::table('delivery_settings')->whereIn('channel', ['email','sms'])
-                    ->whereNotNull('encrypted_secret')->sharedLock()->pluck('revision', 'channel')
-                    ->filter(fn ($revision, $channel) => DeliveryPolicy::enabled($channel))->all();
-                $channels = array_keys($providers);
-                if (!$channels) {
-                    Access::reject(422, 'restricted', 'Enable and save at least one provider before switching to Live.');
-                }
-                $confirmed = $data['providers'] ?? [];
-                ksort($providers);
-                ksort($confirmed);
-                if ($providers !== $confirmed) {
-                    Access::reject(409, 'stale', 'Provider settings changed. Reload and review the delivery channels.');
-                }
-                foreach ($channels as $channel) {
-                    $list = explode(',', (string)config('campaign.recipients.'.$channel));
-                    if (!DeliveryPolicy::broad($channel)) {
-                        foreach ($list as $entry) {
-                            if (!DeliveryPolicy::destination($channel, $entry)) {
-                                Access::reject(422, 'recipient', "Set a valid $channel recipient list in Enhance.");
-                            }
-                        }
-                    }
-                    $this->provider->settings($channel);
-                }
-            }
-            $mode->increment('revision', 1, ['mode' => $data['mode']]);
-            $data['revision']++;
-            Access::audit($actor, 'delivery.mode', '1', $data);
-            return $data;
-        }));
+        return response()->json($change->apply($actor, $data));
     }
 
     public function provider(Request $request, TestOutbox $outbox): JsonResponse
@@ -167,7 +127,7 @@ final class SettingsController
         return response()->json(DB::transaction(function () use ($actor, $data, $outbox) {
             $channel = $data['channel'];
             $revision = $data['revision'];
-            $saved = DB::table('delivery_settings')->where(compact('channel', 'revision'))->lockForUpdate()->first()
+            $saved = DeliverySetting::query()->where(compact('channel', 'revision'))->lockForUpdate()->first()
                 ?? Access::reject(409, 'stale_settings', 'Settings changed. Reload before checking.');
             $this->credentials->configuration(compact('channel', 'revision') + json_decode($saved->configuration, true, flags: JSON_THROW_ON_ERROR));
             $this->credentials->open($saved->encrypted_secret);

@@ -6,6 +6,20 @@ use Illuminate\Foundation\Testing\TestCase;
 
 final class ProbeTest extends TestCase
 {
+    public function testViteEntryHasFreshNonceAndCannotBeCached(): void
+    {
+        $previous = null;
+        foreach (['/', '/dashboard', '/staff', '/partner'] as $path) {
+            $response = $this->get($path)->assertOk();
+            self::assertStringContainsString('no-store', $response->headers->get('Cache-Control'));
+            self::assertSame(1, preg_match('~<script nonce="([A-Za-z0-9+/]{32})"[^>]+src="/assets/index-[A-Za-z0-9_-]+[.]js"~', $response->getContent(), $matches));
+            $policy = $response->headers->get('Content-Security-Policy');
+            self::assertStringContainsString("script-src 'nonce-{$matches[1]}' 'strict-dynamic'; script-src-attr 'none'", $policy);
+            self::assertNotSame($previous, $matches[1]);
+            $previous = $matches[1];
+        }
+    }
+
     public function testHealthMatchesCurrentApi(): void
     {
         $this->getJson('/api/health')->assertOk()->assertExactJson([

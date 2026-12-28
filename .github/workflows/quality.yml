@@ -1,0 +1,35 @@
+name: Coding standards
+on:
+  pull_request:
+  push:
+permissions:
+  contents: read
+jobs:
+  quality:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+      - uses: shivammathur/setup-php@5f1304b0609e3fa262f44beac993bd4bafd5ce26 # v2
+        with:
+          php-version: '8.4'
+          extensions: gd, pdo_mysql, mbstring, xml, fileinfo
+          coverage: none
+          tools: composer:v2
+      - run: npm ci
+      - run: npm run quality:install
+      - run: npm run quality
+      - run: npm run build
+      - run: npm test
+      - run: npm audit --audit-level=high
+      - run: npm --prefix tooling/quality audit --audit-level=high
+      - run: composer install --working-dir=laravel --no-interaction --prefer-dist
+      - run: composer audit --working-dir=laravel --locked
+      - run: npm run quality:php
+      - run: bash scripts/test-enhance-active.sh
+      - run: for file in scripts/*.sh; do bash -n "$file" || exit 1; done

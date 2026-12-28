@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/bash
 # Run locally in a clean checkout. Only the selected PHP release and compiled assets ship.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
@@ -14,7 +14,7 @@ trap 'rm -rf "$work"' EXIT
 export COPYFILE_DISABLE=1
 git archive "$revision" laravel/app laravel/artisan laravel/bootstrap laravel/config laravel/public \
     laravel/composer.json laravel/composer.lock laravel/enhance.env.example laravel/resources \
-    laravel/routes laravel/storage migrations DEPLOYMENT.md docs/enhance-laravel.md | tar -xf - -C "$work"
+    laravel/routes laravel/storage migrations DEPLOYMENT.md DEVELOPMENT_GUIDELINES.md docs/enhance-laravel.md | tar -xf - -C "$work"
 npm run build
 mkdir -p "$work/dist"
 cp -R dist/web "$work/dist/"
@@ -27,7 +27,7 @@ printf '%s\n' "$revision" > "$work/REVISION"
     test -f ../dist/web/index.html
     test ! -e .env
 )
-tar -czf "$work/bundle.tar.gz" -C "$work" REVISION laravel migrations dist DEPLOYMENT.md docs
+tar -czf "$work/bundle.tar.gz" -C "$work" REVISION laravel migrations dist DEPLOYMENT.md DEVELOPMENT_GUIDELINES.md docs
 mv "$work/bundle.tar.gz" "$out"
-php -r 'echo hash_file("sha256", $argv[1]), "  ", basename($argv[1]), PHP_EOL;' "$out" > "$out.sha256"
+(cd dist && if command -v sha256sum >/dev/null; then sha256sum "$(basename "$out")"; else shasum -a 256 "$(basename "$out")"; fi) > "$out.sha256"
 cat "$out.sha256"

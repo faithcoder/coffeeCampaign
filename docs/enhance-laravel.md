@@ -34,8 +34,19 @@ chmod 700 campaign-test-files
 tar -xzf campaign-REVISION.tar.gz -C release-REVISION
 cd release-REVISION/laravel
 php -v
-php -r 'if (!defined("PASSWORD_ARGON2ID")) exit(1);'
-php -r '$s=file_get_contents("enhance.env.example"); foreach (["TEST_SIGNING_SECRET","TEST_ENCRYPTION_KEY"] as $key) $s=str_replace($key."=\n",$key."=".bin2hex(random_bytes(32))."\n",$s); fwrite(fopen(".env","x"),$s);'
+umask 077
+python3 - <<'PYTHON'
+from pathlib import Path
+import secrets
+
+lines = Path("enhance.env.example").read_text().splitlines()
+for key in ("TEST_SIGNING_SECRET", "TEST_ENCRYPTION_KEY"):
+    if lines.count(key + "=") != 1:
+        raise SystemExit("Expected one empty entry for " + key)
+    lines[lines.index(key + "=")] = key + "=" + secrets.token_hex(32)
+with Path(".env").open("x") as file:
+    file.write("\n".join(lines) + "\n")
+PYTHON
 php artisan key:generate
 ```
 

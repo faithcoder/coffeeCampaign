@@ -10,7 +10,7 @@ const users = '/admin/users';
 const dashboard = '/admin/dashboard';
 const audit = '/admin/list/audit';
 const password = randomUUID();
-const newEmail = () => randomUUID() + '@example.test';
+const newEmail = () => `${randomUUID()}@example.test`;
 async function login(email: string, password: string, superLogin = false) {
   const res = await expectHttp(200, '/auth/password', undefined, { email, password, superLogin });
   const token = res.headers.get('set-cookie')!.split(';')[0].split('=')[1];
@@ -46,9 +46,9 @@ try {
   await expectHttp(422, users, staff, { email: newEmail(), password: 'short' });
   for (const email of [owner, 'admin@example.test']) await expectHttp(403, users, staff, { email, password });
   await expectHttp(409, users, staff, { email: customer.email, password });
-  await expectHttp(422, dashboard + '?hours=48', staff);
+  await expectHttp(422, `${dashboard}?hours=48`, staff);
   for (const hours of [24, 168, 720]) {
-    const actual = await (await expectHttp(200, dashboard + '?hours=' + hours, otp)).json();
+    const actual = await (await expectHttp(200, `${dashboard}?hours=${hours}`, otp)).json();
     const expected = await overview(db, hours);
     assert.deepEqual(actual.summary, expected.summary);
     assert.deepEqual(actual.tasks, expected.tasks);
@@ -76,11 +76,11 @@ try {
   const renames = await Promise.all([send(namePath, staff, change), send(namePath, another, change, second)]);
   assert.deepEqual(renames.map((r) => r.status).sort(), [200, 409]);
   const group = await (
-    await expectHttp(200, '/admin/list/customers?page=1&q=' + customer.email, staff)
+    await expectHttp(200, `/admin/list/customers?page=1&q=${customer.email}`, staff)
   ).json();
   assert.equal(group.total, 1);
   assert.equal(group.items[0].name, change.name);
-  const [rename] = (await (await expectHttp(200, audit + '?page=1&q=' + customer.id, otp)).json()).items;
+  const [rename] = (await (await expectHttp(200, `${audit}?page=1&q=${customer.id}`, otp)).json()).items;
   assert.equal(rename.detail.reason, change.reason);
   const email = newEmail();
   const creates = await Promise.all([
@@ -90,8 +90,8 @@ try {
   assert.deepEqual(creates.map((r) => r.status).sort(), [201, 409]);
   const target = await login(email, password);
   assert.equal((await authenticateStaff(db, email, password)).id, target.id);
-  const manage = users + '/' + target.id + '/manage',
-    reset = users + '/' + target.id + '/password';
+  const manage = `${users}/${target.id}/manage`,
+    reset = `${users}/${target.id}/password`;
   const renameAccount = { action: 'email', previous: email, email: newEmail() };
   await expectHttp(403, manage, target, renameAccount);
   await expectHttp(422, manage, staff, { ...renameAccount, email: owner });
@@ -120,14 +120,14 @@ try {
   await expectHttp(200, manage, staff, remove);
   await expectHttp(401, users, active);
   await expectHttp(403, reset, staff, { password });
-  const events = await (await expectHttp(200, audit + '?page=1&q=' + target.id, staff)).json();
+  const events = await (await expectHttp(200, `${audit}?page=1&q=${target.id}`, staff)).json();
   assert.equal(events.items.filter((row: { action: string }) => row.action === 'admin.removed').length, 1);
   assert(!JSON.stringify(events).includes(nextPassword));
   assert.equal((await rows(db, 'SELECT id FROM users WHERE id=?', [target.id])).length, 1);
   await addStaff(db, { email: owner, password });
   const master = await login(owner, password, true);
-  await expectHttp(403, users + '/' + master.id + '/password', staff, { password });
-  await expectHttp(403, users + '/' + master.id + '/manage', staff, { ...remove, previous: owner });
+  await expectHttp(403, `${users}/${master.id}/password`, staff, { password });
+  await expectHttp(403, `${users}/${master.id}/manage`, staff, { ...remove, previous: owner });
   const list = (await (await expectHttp(200, users, staff)).json()) as {
     id: string;
     owner: boolean;
@@ -140,7 +140,7 @@ try {
   assert(
     (
       await (
-        await expectHttp(200, users + '/' + master.id + '/password', master, { password: randomUUID() })
+        await expectHttp(200, `${users}/${master.id}/password`, master, { password: randomUUID() })
       ).json()
     ).signedOut,
   );

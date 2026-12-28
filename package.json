@@ -31,7 +31,13 @@
     "test:browser:demo": "node --import tsx scripts/demo-login-check.ts",
     "test:browser": "node --import tsx scripts/browser-check.ts",
     "test:browser:phase3": "node --import tsx scripts/phase3-browser-check.ts",
-    "test:browser:phase6": "node --import tsx scripts/phase6-browser-check.ts"
+    "test:browser:phase6": "node --import tsx scripts/phase6-browser-check.ts",
+    "quality:install": "npm ci --prefix tooling/quality --ignore-scripts",
+    "lint": "tooling/quality/node_modules/.bin/eslint --config tooling/quality/eslint.config.mjs --max-warnings 0 \"web/src/**/*.{ts,tsx}\" \"{scripts,tests,server}/**/*.{ts,mjs}\" vite.config.ts tooling/quality/eslint.config.mjs",
+    "format": "tooling/quality/node_modules/.bin/prettier --write \"web/src/**/*.{ts,tsx}\" \"{scripts,tests,server}/**/*.{ts,mjs}\" vite.config.ts tooling/quality/eslint.config.mjs",
+    "format:check": "tooling/quality/node_modules/.bin/prettier --check \"web/src/**/*.{ts,tsx}\" \"{scripts,tests,server}/**/*.{ts,mjs}\" vite.config.ts tooling/quality/eslint.config.mjs",
+    "quality": "npm run typecheck && npm run lint && npm run format:check",
+    "quality:php": "cd laravel && vendor/bin/pint --test app bootstrap/app.php bootstrap/providers.php config routes tests public/index.php artisan && vendor/bin/phpunit"
   },
   "dependencies": {
     "@fontsource-variable/inter": "5.3.2",

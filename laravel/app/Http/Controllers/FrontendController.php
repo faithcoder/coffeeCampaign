@@ -4,17 +4,28 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers;
 
+use Illuminate\Http\Response;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 final class FrontendController
 {
     private const TYPES = ['js' => 'text/javascript', 'css' => 'text/css', 'woff2' => 'font/woff2'];
 
-    public function page(): BinaryFileResponse
+    public function page(): Response
     {
         $file = base_path('../dist/web/index.html');
-        abort_unless(is_file($file), 503);
-        return response()->file($file, [
+        abort_unless(is_file($file) && !is_link($file), 503);
+        $nonce = base64_encode(random_bytes(24));
+        // Authorize only the compiled Vite entry point, never arbitrary inline markup.
+        $html = preg_replace(
+            '~<script type="module" crossorigin src="(/assets/index-[a-zA-Z0-9_-]+[.]js)"></script>~',
+            '<script nonce="'.$nonce.'" type="module" crossorigin src="$1"></script>',
+            file_get_contents($file),
+            1,
+            $count
+        );
+        abort_unless($count === 1, 503);
+        return response($html, 200, [
             'Content-Type' => 'text/html; charset=utf-8',
             'Cache-Control' => 'private, no-store',
             'Referrer-Policy' => 'no-referrer',
@@ -22,7 +33,7 @@ final class FrontendController
             'X-Frame-Options' => 'DENY',
             'X-Robots-Tag' => 'noindex, nofollow',
             'Permissions-Policy' => 'camera=(self), geolocation=(self), microphone=()',
-            'Content-Security-Policy' => "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; "
+            'Content-Security-Policy' => "default-src 'self'; script-src 'nonce-{$nonce}' 'strict-dynamic'; script-src-attr 'none'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; "
                 ."form-action 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:",
         ]);
     }

@@ -3,8 +3,8 @@ import { spawn, execFileSync } from 'node:child_process';
 import { once } from 'node:events';
 import { createServer } from 'node:net';
 import mysql from 'mysql2/promise';
-import { readdir,readFile } from 'node:fs/promises';
-import { createHash,randomBytes } from 'node:crypto';
+import { readdir, readFile } from 'node:fs/promises';
+import { createHash, randomBytes } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import path from 'node:path';
 import { mkdir } from 'node:fs/promises';
@@ -70,7 +70,9 @@ export async function authDrill(options, root, driver) {
     CAMPAIGN_DELIVERY_ENABLED: 'true',
     CAMPAIGN_WORKER_ENABLED: 'true',
     CAMPAIGN_MANAGEMENT_ENABLED: 'true',
-    UPMIND_SIGNING_SECRET: randomBytes(32).toString('hex'), UPMIND_EMAIL_SUPPRESSED: 'true', TEST_VOUCHER_EMAIL_OWNER: 'app',
+    UPMIND_SIGNING_SECRET: randomBytes(32).toString('hex'),
+    UPMIND_EMAIL_SUPPRESSED: 'true',
+    TEST_VOUCHER_EMAIL_OWNER: 'app',
     INVOICE_INTAKE_ENABLED: 'true',
     LARAVEL_STORAGE_PATH: path.join(root, 'laravel-storage'),
     TRUSTED_PROXY_CIDRS: '127.0.0.1/32',
@@ -90,14 +92,25 @@ export async function authDrill(options, root, driver) {
       cwd = path.join(unpacked, 'laravel');
     }
     const hosted = {
-      ...env, APP_ENV: 'enhance', APP_URL: 'https://campaign.eyhost.top',
-      DB_DATABASE: 'enhance_test', TEST_STORAGE_ROOT: storage, LEGACY_SCRYPT_ENABLED: 'false',
-      EMAIL_DELIVERY_MODE: 'local', SMS_DELIVERY_MODE: 'local', TEST_ADMIN_MFA_REQUIRED: 'true',
-      LOCAL_DEMO_ADMIN: 'false', INVOICE_INTAKE_ENABLED: 'false',
+      ...env,
+      APP_ENV: 'enhance',
+      APP_URL: 'https://campaign.eyhost.top',
+      DB_DATABASE: 'enhance_test',
+      TEST_STORAGE_ROOT: storage,
+      LEGACY_SCRYPT_ENABLED: 'false',
+      EMAIL_DELIVERY_MODE: 'local',
+      SMS_DELIVERY_MODE: 'local',
+      TEST_ADMIN_MFA_REQUIRED: 'true',
+      LOCAL_DEMO_ADMIN: 'false',
+      INVOICE_INTAKE_ENABLED: 'false',
     };
-    const artisan = (...args) => execFileSync('php', ['artisan', ...args], {
-      env: hosted, cwd, encoding: 'utf8', timeout: 30000,
-    });
+    const artisan = (...args) =>
+      execFileSync('php', ['artisan', ...args], {
+        env: hosted,
+        cwd,
+        encoding: 'utf8',
+        timeout: 30000,
+      });
     if (archive) {
       delete hosted.LARAVEL_STORAGE_PATH;
       delete hosted.APP_CONFIG_CACHE;
@@ -105,23 +118,37 @@ export async function authDrill(options, root, driver) {
       assert.match(artisan('route:list'), /108.*routes/);
     }
     if (!archive && hosted.DB_SOCKET.startsWith('/tmp/coffee-drill-')) {
-      const fixture = await mysql.createConnection({socketPath:hosted.DB_SOCKET,user:'root'});
+      const fixture = await mysql.createConnection({ socketPath: hosted.DB_SOCKET, user: 'root' });
       try {
         await fixture.query('CREATE DATABASE upgrade_test CHARACTER SET utf8mb4 COLLATE utf8mb4_bin');
         await fixture.query('USE upgrade_test');
-        await fixture.query('CREATE TABLE schema_migrations(name VARCHAR(255) PRIMARY KEY, checksum CHAR(64) NOT NULL)');
-        for (const name of (await readdir('migrations')).filter(n=>n.endsWith('.sql')).sort().slice(0,56)) {
-          const sql=await readFile('migrations/'+name,'utf8');
+        await fixture.query(
+          'CREATE TABLE schema_migrations(name VARCHAR(255) PRIMARY KEY, checksum CHAR(64) NOT NULL)',
+        );
+        for (const name of (await readdir('migrations'))
+          .filter((n) => n.endsWith('.sql'))
+          .sort()
+          .slice(0, 56)) {
+          const sql = await readFile(`migrations/${name}`, 'utf8');
           await fixture.query(sql);
-          await fixture.execute('INSERT INTO schema_migrations VALUES(?,?)',[name, createHash('sha256').update(sql).digest('hex')]);
+          await fixture.execute('INSERT INTO schema_migrations VALUES(?,?)', [
+            name,
+            createHash('sha256').update(sql).digest('hex'),
+          ]);
         }
-        const upgrade = () => execFileSync('php',['artisan','campaign:upgrade-invoices','upgrade_test'],{
-          cwd,env:{...hosted,DB_DATABASE:'upgrade_test',INVOICE_INTAKE_ENABLED:'true'},timeout:30000});
+        const upgrade = () =>
+          execFileSync('php', ['artisan', 'campaign:upgrade-invoices', 'upgrade_test'], {
+            cwd,
+            env: { ...hosted, DB_DATABASE: 'upgrade_test', INVOICE_INTAKE_ENABLED: 'true' },
+            timeout: 30000,
+          });
         upgrade();
         upgrade();
-        assert.equal((await fixture.query('SELECT * FROM schema_migrations'))[0].length,57);
+        assert.equal((await fixture.query('SELECT * FROM schema_migrations'))[0].length, 57);
         console.log('Signed intake preflight and repeat-safe upgrade from migration 056 passed.');
-      } finally { await fixture.end(); }
+      } finally {
+        await fixture.end();
+      }
     }
     assert.match(artisan('campaign:init-test', 'enhance_test'), /initialized/);
     assert.throws(() => artisan('campaign:init-test', 'enhance_test'));
@@ -129,101 +156,170 @@ export async function authDrill(options, root, driver) {
     assert.match(artisan('campaign:deliver'), /Processed 0/);
     assert.deepEqual(JSON.parse(artisan('campaign:operations')).alerts, []);
     const password = execFileSync('python3', [path.resolve('scripts/drill-owner.py')], {
-      cwd, env: hosted, encoding: 'utf8', timeout: 20000,
+      cwd,
+      env: hosted,
+      encoding: 'utf8',
+      timeout: 20000,
     });
-    await withServer(hosted, async (port) => {
-      const base = 'http://127.0.0.1:' + port;
-      const login = await fetch(base + '/api/auth/password', {
-        method: 'POST', headers: { Origin: hosted.APP_URL, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: 'abdullah.alarif@hosting.com', password, superLogin: true }),
-      });
-      assert.equal(login.status, 200);
-      const cookie = login.headers.get('set-cookie');
-      if (!cookie?.startsWith('__Host-campaign_enhance_test=') || !/; secure/i.test(cookie)
-          || !/; httponly/i.test(cookie)) throw new Error('Missing hosted session protections');
-      const dashboard = await fetch(base + '/api/admin/dashboard', { headers: { Cookie: cookie.split(';')[0] } });
-      assert.equal(dashboard.status, 200);
-      const endpoint = base + '/api/admin/client-ip';
-      assert.equal((await fetch(endpoint)).status, 401);
-      const checkIp = async (origin, mode, expected) => {
-        const response = await fetch(origin + '/api/admin/client-ip', {
-          headers: { Cookie: cookie.split(';')[0], 'X-Forwarded-For': '192.0.2.5', 'CF-Connecting-IP': '192.0.2.6' },
+    await withServer(
+      hosted,
+      async (port) => {
+        const base = `http://127.0.0.1:${port}`;
+        const login = await fetch(`${base}/api/auth/password`, {
+          method: 'POST',
+          headers: { Origin: hosted.APP_URL, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: 'abdullah.alarif@hosting.com', password, superLogin: true }),
         });
-        assert.equal(response.status, 200);
-        assert.match(response.headers.get('cache-control'), /no-store/);
-        assert.deepEqual(await response.json(), { mode, clientIp: expected });
-      };
-      await checkIp(base, 'proxy', '192.0.2.5');
-      await withServer({
-        ...hosted, APP_CONFIG_CACHE: path.join(root, 'uncached-direct.php'),
-        CLIENT_IP_MODE: 'direct', TRUSTED_PROXY_CIDRS: '',
-      }, async (directPort) => checkIp('http://127.0.0.1:' + directPort, 'direct', '127.0.0.1'), cwd);
-      const liveEnv = {
-        ...hosted, APP_CONFIG_CACHE: path.join(root, 'no-live-cache.php'),
-        SMS_DELIVERY_MODE: 'allowlist', TEST_SMS_ALLOWLIST: '+8801712345678',
-        EMAIL_DELIVERY_MODE: 'allowlist', TEST_EMAIL_ALLOWLIST: 'fixture@example.org',
-        TEST_SMTP_HOST: 'mail.example.test',
-      };
-      const csrf = (await login.json()).csrf;
-      await withServer(liveEnv, async (livePort) => {
-        const prefix = 'http://127.0.0.1:' + livePort + '/api/admin/';
-        const request = async (url, status, data) => {
-          const reply = await fetch(prefix + url, {
-            method: data ? 'POST' : 'GET', body: data && JSON.stringify(data),
-            headers: { Cookie: cookie.split(';')[0], 'X-CSRF-Token': csrf, Origin: liveEnv.APP_URL, 'Content-Type': 'application/json' },
+        assert.equal(login.status, 200);
+        const cookie = login.headers.get('set-cookie');
+        if (
+          !cookie?.startsWith('__Host-campaign_enhance_test=') ||
+          !/; secure/i.test(cookie) ||
+          !/; httponly/i.test(cookie)
+        )
+          throw new Error('Missing hosted session protections');
+        const dashboard = await fetch(`${base}/api/admin/dashboard`, {
+          headers: { Cookie: cookie.split(';')[0] },
+        });
+        assert.equal(dashboard.status, 200);
+        const endpoint = `${base}/api/admin/client-ip`;
+        assert.equal((await fetch(endpoint)).status, 401);
+        const checkIp = async (origin, mode, expected) => {
+          const response = await fetch(`${origin}/api/admin/client-ip`, {
+            headers: {
+              Cookie: cookie.split(';')[0],
+              'X-Forwarded-For': '192.0.2.5',
+              'CF-Connecting-IP': '192.0.2.6',
+            },
           });
-          assert.equal(reply.status, status, url);
-          return reply.json();
+          assert.equal(response.status, 200);
+          assert.match(response.headers.get('cache-control'), /no-store/);
+          assert.deepEqual(await response.json(), { mode, clientIp: expected });
         };
-        const settings = 'delivery-settings';
-        const sms = { channel:'sms', to:'01712345678' };
-        await request(settings, 200, { channel:'sms', revision:0, provider:'BulkSMSBD', sender:'Coffee', secret:'fixture' });
-        const emailConfig = { channel:'email', revision:0, sender:'coffee@example.org', username:'fixture',
-          host:'mail.example.test', port:587, tls:'STARTTLS', secret:'fixture' };
-        for (let i=0; i<5; i++) await request(settings+'/provider', 422, {channel:'email'});
-        assert.match((await request(settings+'/provider', 429, {channel:'email'})).message, /seconds/);
-        await request(settings+'/provider', 409, sms);
-        await request(settings+'/sample', 200, { channel:'sms', revision:1, sampleId:'6f551f05-362b-499a-b0a3-76705d40e222' });
-        await request(settings+'/mode', 409, { mode:'live', revision:0, providers:{sms:2} });
-        await request(settings+'/mode', 200, { mode:'live', revision:0, providers:{sms:1} });
-        assert.equal((await request(settings+'/access', 200)).mode, 'live');
-        await request(settings+'/mode', 409, { mode:'test', revision:0 });
-        await request(settings+'/provider', 422, { channel:'sms', to:'01712345679' });
-        await request(settings+'/provider', 202, sms);
-        execFileSync('php', [path.resolve('laravel/tests/HostedSmsFixture.php')], {
-          cwd, env: liveEnv, timeout: 15000, stdio: 'inherit',
-        });
-        const sent = (await request('deliveries', 200)).jobs.find(job=>job.transport==='BulkSMSBD');
-        assert.equal(sent.state, 'delivered');
-        await request(settings, 409, emailConfig);
-        await request(settings+'/mode', 200, { mode:'test', revision:1 });
-        await request(settings, 200, emailConfig);
-        await request(settings+'/mode', 200, { mode:'live', revision:2, providers:{sms:1,email:1} });
-        await request(settings+'/provider', 202, { channel:'email', to:'fixture@example.org' });
-        await request(settings+'/mode', 200, { mode:'test', revision:3 });
-        // Only the disabled, local-only configuration processes the cancelled email.
-        artisan('campaign:deliver');
-        const cancelled = (await request('deliveries', 200)).jobs.find(job=>job.transport==='SMTP');
-        assert.equal(cancelled.state, 'failed');
-        console.log('Owner delivery switch, stale revision, allowlist, simulated BulkSMSBD and cancellation passed.');
-      }, cwd);
-      const index = await (await fetch(base + '/')).text();
-      const assets = Array.from(index.matchAll(/"(\/assets\/[^"]+)"/g), (m) => m[1]);
-      assert.ok(assets.length >= 2);
-      for (const file of assets) assert.equal((await fetch(base + file)).status, 200);
-      for (const url of ['/', '/dashboard', '/staff', '/superass', '/partner', '/r/ABC', '/invite/abc']) {
-        const response = await fetch(base + url);
-        assert.equal(response.status, 200);
-        assert.match(response.headers.get('cache-control'), /no-store/);
-        assert.match(await response.text(), /id="root"/);
-      }
-      for (const url of ['/api/missing', '/.env', '/assets/missing.js', '/storage/receipts/a.jpg']) {
-        assert.equal((await fetch(base + url)).status, 404);
-      }
-      assert.equal((await fetch(base + '/api/auth/local-admin')).status, 200);
-      assert.equal((await (await fetch(base + '/api/auth/local-admin')).json()).enabled, false);
-    }, cwd);
-    console.log('Enhance Test owner sign-in, dashboard, assets, initialization, repeat refusal, probes, React paths, private files and worker passed.');
+        await checkIp(base, 'proxy', '192.0.2.5');
+        await withServer(
+          {
+            ...hosted,
+            APP_CONFIG_CACHE: path.join(root, 'uncached-direct.php'),
+            CLIENT_IP_MODE: 'direct',
+            TRUSTED_PROXY_CIDRS: '',
+          },
+          async (directPort) => checkIp(`http://127.0.0.1:${directPort}`, 'direct', '127.0.0.1'),
+          cwd,
+        );
+        const liveEnv = {
+          ...hosted,
+          APP_CONFIG_CACHE: path.join(root, 'no-live-cache.php'),
+          SMS_DELIVERY_MODE: 'allowlist',
+          TEST_SMS_ALLOWLIST: '+8801712345678',
+          EMAIL_DELIVERY_MODE: 'allowlist',
+          TEST_EMAIL_ALLOWLIST: 'fixture@example.org',
+          TEST_SMTP_HOST: 'mail.example.test',
+        };
+        const csrf = (await login.json()).csrf;
+        await withServer(
+          liveEnv,
+          async (livePort) => {
+            const prefix = `http://127.0.0.1:${livePort}/api/admin/`;
+            const request = async (url, status, data) => {
+              const reply = await fetch(prefix + url, {
+                method: data ? 'POST' : 'GET',
+                body: data && JSON.stringify(data),
+                headers: {
+                  Cookie: cookie.split(';')[0],
+                  'X-CSRF-Token': csrf,
+                  Origin: liveEnv.APP_URL,
+                  'Content-Type': 'application/json',
+                },
+              });
+              assert.equal(reply.status, status, url);
+              return reply.json();
+            };
+            const settings = 'delivery-settings';
+            const sms = { channel: 'sms', to: '01712345678' };
+            await request(settings, 200, {
+              channel: 'sms',
+              revision: 0,
+              provider: 'BulkSMSBD',
+              sender: 'Coffee',
+              secret: 'fixture',
+            });
+            const emailConfig = {
+              channel: 'email',
+              revision: 0,
+              sender: 'coffee@example.org',
+              username: 'fixture',
+              host: 'mail.example.test',
+              port: 587,
+              tls: 'STARTTLS',
+              secret: 'fixture',
+            };
+            for (let i = 0; i < 5; i++) await request(`${settings}/provider`, 422, { channel: 'email' });
+            assert.match(
+              (await request(`${settings}/provider`, 429, { channel: 'email' })).message,
+              /seconds/,
+            );
+            await request(`${settings}/provider`, 409, sms);
+            await request(`${settings}/sample`, 200, {
+              channel: 'sms',
+              revision: 1,
+              sampleId: '6f551f05-362b-499a-b0a3-76705d40e222',
+            });
+            await request(`${settings}/mode`, 409, { mode: 'live', revision: 0, providers: { sms: 2 } });
+            await request(`${settings}/mode`, 200, { mode: 'live', revision: 0, providers: { sms: 1 } });
+            assert.equal((await request(`${settings}/access`, 200)).mode, 'live');
+            await request(`${settings}/mode`, 409, { mode: 'test', revision: 0 });
+            await request(`${settings}/provider`, 422, { channel: 'sms', to: '01712345679' });
+            await request(`${settings}/provider`, 202, sms);
+            execFileSync('php', [path.resolve('laravel/tests/HostedSmsFixture.php')], {
+              cwd,
+              env: liveEnv,
+              timeout: 15000,
+              stdio: 'inherit',
+            });
+            const sent = (await request('deliveries', 200)).jobs.find((job) => job.transport === 'BulkSMSBD');
+            assert.equal(sent.state, 'delivered');
+            await request(settings, 409, emailConfig);
+            await request(`${settings}/mode`, 200, { mode: 'test', revision: 1 });
+            await request(settings, 200, emailConfig);
+            await request(`${settings}/mode`, 200, {
+              mode: 'live',
+              revision: 2,
+              providers: { sms: 1, email: 1 },
+            });
+            await request(`${settings}/provider`, 202, { channel: 'email', to: 'fixture@example.org' });
+            await request(`${settings}/mode`, 200, { mode: 'test', revision: 3 });
+            // Only the disabled, local-only configuration processes the cancelled email.
+            artisan('campaign:deliver');
+            const cancelled = (await request('deliveries', 200)).jobs.find((job) => job.transport === 'SMTP');
+            assert.equal(cancelled.state, 'failed');
+            console.log(
+              'Owner delivery switch, stale revision, allowlist, simulated BulkSMSBD and cancellation passed.',
+            );
+          },
+          cwd,
+        );
+        const index = await (await fetch(`${base}/`)).text();
+        const assets = Array.from(index.matchAll(/"(\/assets\/[^"]+)"/g), (m) => m[1]);
+        assert.ok(assets.length >= 2);
+        for (const file of assets) assert.equal((await fetch(base + file)).status, 200);
+        for (const url of ['/', '/dashboard', '/staff', '/superass', '/partner', '/r/ABC', '/invite/abc']) {
+          const response = await fetch(base + url);
+          assert.equal(response.status, 200);
+          assert.match(response.headers.get('cache-control'), /no-store/);
+          assert.match(await response.text(), /id="root"/);
+        }
+        for (const url of ['/api/missing', '/.env', '/assets/missing.js', '/storage/receipts/a.jpg']) {
+          assert.equal((await fetch(base + url)).status, 404);
+        }
+        assert.equal((await fetch(`${base}/api/auth/local-admin`)).status, 200);
+        assert.equal((await (await fetch(`${base}/api/auth/local-admin`)).json()).enabled, false);
+      },
+      cwd,
+    );
+    console.log(
+      'Enhance Test owner sign-in, dashboard, assets, initialization, repeat refusal, probes, React paths, private files and worker passed.',
+    );
   }
   execFileSync('node', ['--import', 'tsx', 'scripts/laravel-smtp.ts'], {
     env,
@@ -241,14 +337,14 @@ export async function authDrill(options, root, driver) {
     },
     async (port) => {
       const origin = `http://127.0.0.1:${port}`;
-      const login = await fetch(origin + '/api/auth/local-admin', {
+      const login = await fetch(`${origin}/api/auth/local-admin`, {
         method: 'POST',
         headers: { Origin: origin, 'Content-Type': 'application/json' },
         body: JSON.stringify({ email: 'admin@example.test' }),
       });
       assert.equal(login.status, 200);
       const Cookie = login.headers.get('set-cookie').split(';')[0];
-      const path = origin + '/api/admin/inbox?page=1&q=ayesha';
+      const path = `${origin}/api/admin/inbox?page=1&q=ayesha`;
       const result = await fetch(path, { headers: { Cookie } });
       assert.equal(result.status, 200);
       const inbox = await result.json();

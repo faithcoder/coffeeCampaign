@@ -193,13 +193,13 @@ try {
   ).json();
   assert.equal(rejected.total, 1);
   const searched = await (
-    await expectHttp(200, '/history?search=' + rejected.items[0].pos_code, admin)
+    await expectHttp(200, `/history?search=${rejected.items[0].pos_code}`, admin)
   ).json();
   assert.equal(searched.total, 1);
   assert.equal(searched.items[0].customer_email, customer.email);
   const root = process.env.TEST_STORAGE_ROOT!;
-  assert.equal((await readdir(root + '/proofs')).length, 2);
-  assert.equal((await readdir(root + '/receipts')).length, 6);
+  assert.equal((await readdir(`${root}/proofs`)).length, 2);
+  assert.equal((await readdir(`${root}/receipts`)).length, 6);
   await expectHttp(200, `/admin/partners/${partnerId}/directory`, admin, { action: 'remove' });
 } finally {
   await db.end();
