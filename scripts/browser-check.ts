@@ -293,10 +293,26 @@ try {
   await page.getByLabel('Search invoice, reference or branch').fill(visit.reference);
   await page.getByRole('button', { name: 'Apply history filters' }).click();
   await page.getByText('1 matching visit.', { exact: true }).waitFor();
-  await page
+  const table = page.getByRole('table', { name: 'Partner redemptions' });
+  if ((await table.getByRole('row').count()) !== 2) throw new Error('Expected one filtered statement entry');
+  for (const width of [1280, 768, 390, 320]) {
+    await page.setViewportSize({ width, height: 850 });
+    if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth))
+      throw new Error(`Statement overflow at ${width}`);
+    await page.screenshot({ path: `${shots}/statement-${width}.png`, fullPage: true });
+  }
+  await table.getByRole('button', { name: /View details for/ }).click();
+  const details = page.getByRole('dialog', { name: 'Statement details' });
+  await details.getByText(visit.reference, { exact: true }).waitFor();
+  await details
     .getByText(/Transferred /)
     .first()
     .waitFor();
+  if (await details.evaluate((el) => el.scrollWidth > el.clientWidth))
+    throw new Error('Statement popup overflow');
+  await page.screenshot({ path: `${shots}/statement-popup.png` });
+  await details.getByRole('button', { name: 'Close dialog' }).click();
+  await table.waitFor();
   if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth))
     throw new Error('Partner screen horizontal overflow');
   if (errors.length) throw new Error(errors.join('\n'));

@@ -1,4 +1,7 @@
 import { useEffect, useState } from 'react';
+import { Modal, Facts } from './AdminTable';
+import { ReceiptPanel } from './ReceiptPanel';
+import type { Visit } from './Redemptions';
 import type { Api } from './AdminShared';
 const blank = {
   partner: '',
@@ -14,19 +17,21 @@ const blank = {
   payout: 'all',
 };
 export function VisitHistory({
+  csrf,
   api,
   onOpen,
   role,
 }: {
+  csrf: string;
   api: Api;
   role: string;
-  onOpen?: (record: import('./Redemptions').Visit) => void;
+  onOpen?: (record: Visit) => void;
 }) {
   const [form, setForm] = useState(blank),
     [query, setQuery] = useState(''),
     [page, setPage] = useState(1),
     [data, setData] = useState<{
-      items: import('./Redemptions').Visit[];
+      items: Visit[];
       totals?: Record<string, number>;
       total: number;
       pageSize: number;
@@ -34,8 +39,11 @@ export function VisitHistory({
     [error, setError] = useState(''),
     [loading, setLoading] = useState(false);
 
-  const statement = role === 'partner',
-    t = data.totals;
+  const t = data.totals;
+  const [selected, select] = useState<Visit>();
+  const [uploading, setUploading] = useState(false);
+  const [revision, reload] = useState(0);
+  const [filters, setFilters] = useState(false);
   useEffect(() => {
     let alive = true;
     setLoading(true);
@@ -56,7 +64,7 @@ export function VisitHistory({
     return () => {
       alive = false;
     };
-  }, [query, page, api]);
+  }, [query, page, api, revision]);
   const money = (value: unknown) =>
     new Intl.NumberFormat('en-BD', { style: 'currency', currency: 'BDT' }).format(Number(value) / 100);
   if (role === 'customer')
@@ -106,14 +114,20 @@ export function VisitHistory({
     );
   return (
     <section id="partner-statement" className="visitLog">
-      <h2>{role === 'partner' ? 'Partner statement' : 'Visit history'}</h2>
-      <details>
+      <div className="statementHeading">
+        <h2>Partner statement</h2>
+        <a className="downloadLink" href={`/api/history/export?${query}`}>
+          Export filtered CSV
+        </a>
+      </div>
+      <details open={filters} onToggle={(e) => setFilters(e.currentTarget.open)}>
         <summary>Filter history</summary>
         <form
           onSubmit={(e) => {
             e.preventDefault();
             const params = new URLSearchParams();
             for (const [key, value] of Object.entries(form)) if (value) params.set(key, value);
+            setFilters(false);
             setQuery(params.toString());
             setPage(1);
           }}
@@ -213,9 +227,6 @@ export function VisitHistory({
           </button>
         </form>
       </details>
-      <a className="downloadLink" href={`/api/history/export?${query}`}>
-        Export filtered CSV
-      </a>
       {error && (
         <p className="error" role="alert">
           {error}
@@ -229,87 +240,173 @@ export function VisitHistory({
             {data.total} matching visit{data.total === 1 ? '' : 's'}.
           </p>
           {!!data.total && t && (
-            <div className="summary">
-              <h3>All matching visits</h3>
-              <dl>
-                {Object.entries({
-                  face: 'Voucher face value',
-                  bill: 'Bills',
-                  discount: 'Discount',
-                  forfeited: 'Forfeited',
-                  due: 'Customer paid',
-                  ...(statement
-                    ? {
-                        payable: 'Original payable',
-                        held: 'Held for receipts',
-                        paid: 'Paid to partner',
-                        adjustment: 'Adjustments',
-                      }
-                    : {}),
-                }).map(([key, label]) => (
-                  <div key={key} style={{ display: 'contents' }}>
-                    <dt>{label}</dt>
-                    <dd>{money(t[key])}</dd>
-                  </div>
-                ))}
+            <>
+              <dl className="statementTotals">
+                <div>
+                  <dt>Payable</dt>
+                  <dd>{money(t.payable)}</dd>
+                </div>
+                <div>
+                  <dt>Held for receipts</dt>
+                  <dd>{money(t.held)}</dd>
+                </div>
+                <div>
+                  <dt>Paid</dt>
+                  <dd>{money(t.paid)}</dd>
+                </div>
+                <div>
+                  <dt>Outstanding incl. holds</dt>
+                  <dd>{money(Number(t.payable) + Number(t.adjustment) - Number(t.paid))}</dd>
+                </div>
               </dl>
-              {statement && (
-                <p>
-                  Outstanding including holds{' '}
-                  <strong>{money(Number(t.payable) + Number(t.adjustment) - Number(t.paid))}</strong>
-                </p>
-              )}
+              <details className="statementBreakdown">
+                <summary>Full totals</summary>
+                <Facts
+                  items={Object.entries({
+                    face: 'Voucher face value',
+                    bill: 'Bills',
+                    discount: 'Discount',
+                    forfeited: 'Forfeited',
+                    due: 'Customer paid',
+                    adjustment: 'Adjustments',
+                  }).map(([key, label]) => [label, money(t[key])])}
+                />
+              </details>
+            </>
+          )}
+          {data.items.length ? (
+            <table className="statementTable" aria-label="Partner redemptions">
+              <thead>
+                <tr>
+                  <th>Voucher / Date</th>
+                  <th className="wideCell">Branch</th>
+                  <th className="wideCell amount">Bill</th>
+                  <th className="amount">Payable</th>
+                  <th className="wideCell">Receipt</th>
+                  <th className="wideCell">Payout</th>
+                  <th>Details</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.items.map((r) => (
+                  <tr key={r.id} onClick={() => select(r)}>
+                    <td>
+                      <strong>{r.pos_code}</strong>
+                      <small>
+                        {new Date(r.created_at).toLocaleDateString('en-GB', {
+                          timeZone: 'Asia/Dhaka',
+                          dateStyle: 'medium',
+                        })}
+                      </small>
+                      <small className="compactCell">{r.outlet_name}</small>
+                    </td>
+                    <td className="wideCell">
+                      {r.outlet_name}
+                      <small>{r.partner_name}</small>
+                    </td>
+                    <td className="wideCell amount">{money(r.bill_poisha)}</td>
+                    <td className="amount">
+                      {money(r.payable_poisha)}
+                      <small className="compactCell">{r.payout_status}</small>
+                    </td>
+                    <td className="wideCell">
+                      <span className="statementStatus" data-status={r.receipt_status}>
+                        {r.receipt_status.replaceAll('_', ' ')}
+                      </span>
+                    </td>
+                    <td className="wideCell">
+                      <span className="statementStatus" data-status={r.payout_status}>
+                        {r.payout_status}
+                      </span>
+                    </td>
+                    <td>
+                      <button
+                        type="button"
+                        className="quiet"
+                        aria-label={`View details for ${r.pos_code}`}
+                        aria-haspopup="dialog"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          select(r);
+                        }}
+                      >
+                        View
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : (
+            <p>No visits match these filters.</p>
+          )}
+          {data.total > data.pageSize && (
+            <div className="pagination">
+              <button disabled={page === 1} onClick={() => setPage(page - 1)}>
+                Previous visits
+              </button>
+              <span>
+                Page {page} of {Math.ceil(data.total / data.pageSize)}
+              </span>
+              <button disabled={page * data.pageSize >= data.total} onClick={() => setPage(page + 1)}>
+                Next visits
+              </button>
             </div>
           )}
-          {data.items.map((r) => (
-            <article className="history wrap" key={r.id}>
-              <strong>
-                {r.partner_name} · {r.outlet_name}
-              </strong>
-              <p>
-                {new Date(r.created_at).toLocaleString('en-GB', { timeZone: 'Asia/Dhaka' })} (Bangladesh)
-                <br />
-                Invoice {r.invoice_number}
-              </p>
-              <p>
-                Bill {money(r.bill_poisha)} · Discount {money(r.discount_poisha)} · Customer paid{' '}
-                {money(r.due_poisha)} · Forfeited {money(r.forfeited_poisha)}
-              </p>
-              <p>
-                Receipt: {r.receipt_status} · Payout: {r.payout_status}
-              </p>
-              <p>{r.campaign_name}</p>
-              {statement && (
-                <p>
-                  Payable {money(r.payable_poisha)} · Paid {money(r.paid_poisha)} · Adjustments{' '}
-                  {money(r.adjustment_poisha)}
-                  {r.transfer_date && ` · Transferred ${r.transfer_date}`}
-                </p>
-              )}
-              <p>
-                POS voucher <strong>{r.pos_code}</strong>
-              </p>
-              <code className="wrap">{r.reference}</code>
-              {onOpen && (
-                <button className="quiet" onClick={() => onOpen(r)}>
-                  View details / upload receipt
-                </button>
-              )}
-            </article>
-          ))}
-          {!data.items.length && <p>No visits match these filters.</p>}
-          <div className="pagination">
-            <button disabled={page === 1} onClick={() => setPage((p) => p - 1)}>
-              Previous visits
-            </button>
-            <span>
-              Page {page} of {Math.max(1, Math.ceil(data.total / data.pageSize))}
-            </span>
-            <button disabled={page * data.pageSize >= data.total} onClick={() => setPage((p) => p + 1)}>
-              Next visits
-            </button>
-          </div>
         </>
+      )}
+      {selected && (
+        <Modal title="Statement details" busy={uploading} close={() => select(undefined)}>
+          <strong className="statementCode">{selected.pos_code}</strong>
+          <p>
+            {selected.partner_name} · {selected.outlet_name}
+          </p>
+          <Facts
+            items={[
+              [
+                'Date (Dhaka)',
+                new Date(selected.created_at).toLocaleString('en-GB', {
+                  timeZone: 'Asia/Dhaka',
+                  dateStyle: 'medium',
+                  timeStyle: 'short',
+                }),
+              ],
+              ['Invoice', selected.invoice_number],
+              ['Campaign', selected.campaign_name],
+              ['Reference', selected.reference],
+            ]}
+          />
+          <h3>Bill breakdown</h3>
+          <Facts
+            items={[
+              ['Bill', money(selected.bill_poisha)],
+              ['Voucher discount', money(selected.discount_poisha)],
+              ['Customer paid', money(selected.due_poisha)],
+              ['Unused value forfeited', money(selected.forfeited_poisha)],
+            ]}
+          />
+          <h3>Settlement</h3>
+          <Facts
+            items={[
+              ['Payable', money(selected.payable_poisha)],
+              ['Adjustments', money(selected.adjustment_poisha)],
+              ['Paid', money(selected.paid_poisha)],
+              ['Payout status', selected.payout_status],
+              ['Receipt status', selected.receipt_status.replaceAll('_', ' ')],
+            ]}
+          />
+          {selected.transfer_date && <p>Transferred {selected.transfer_date}</p>}
+          <ReceiptPanel
+            id={selected.id}
+            api={api}
+            csrf={csrf}
+            onBusy={setUploading}
+            onSubmitted={() => {
+              select({ ...selected, receipt_status: 'submitted' });
+              reload((n) => n + 1);
+            }}
+          />
+        </Modal>
       )}
     </section>
   );

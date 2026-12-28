@@ -2,10 +2,14 @@ import { PhotoPicker } from './Brand';
 import { useEffect, useRef, useState } from 'react';
 
 export function ReceiptPanel({
+  onBusy,
+  onSubmitted,
   id,
   csrf,
   api,
 }: {
+  onBusy?: (busy: boolean) => void;
+  onSubmitted?: () => void;
   id: string;
   csrf: string;
   api: import('./AdminShared').Api;
@@ -57,6 +61,7 @@ export function ReceiptPanel({
     body.append('receipt', file);
     const request = new XMLHttpRequest();
     upload.current = request;
+    onBusy?.(true);
     setProgress(0);
     setError('');
     request.open('POST', `/api${path}/receipts`);
@@ -69,6 +74,7 @@ export function ReceiptPanel({
     request.onload = () => {
       if (request.status === 201) {
         setStatus('submitted');
+        onSubmitted?.();
         setFile(undefined);
       } else setError(request.response?.message ?? 'Upload failed. Please try again.');
     };
@@ -77,6 +83,7 @@ export function ReceiptPanel({
     request.onloadend = () => {
       upload.current = null;
       setProgress(null);
+      onBusy?.(false);
     };
     request.send(body);
   }

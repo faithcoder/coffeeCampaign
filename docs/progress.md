@@ -454,3 +454,11 @@ Settings → Add Users now separates administrators, customers and partners. Exa
 Removal frees the sign-in address, ends sessions, clears bound contacts and team assignments, invalidates outstanding codes and revokes pending invitations. The database retains the original user ID and historical invoices, vouchers, redemptions, settlements and audit records. Reusing an email creates a separate account without the previous history. Historical records can still contain personal data. No schema changes.
 
 Verified customer and partner removal using temporary accounts, including stale and repeated requests, confirmation, role checks, CSRF, session revocation, active voucher protection, contact cleanup and audit. Chromium covered customer search and staff permissions.
+
+## Customer removal and partner statements
+
+Settings → Add Users again lists administrators only. The super admin can remove a customer from Customers → Customer details after confirmation. The customer removal endpoint rejects other roles. Active voucher and independent directory contact checks remain in place. Use Partners for business removal and Team access for removing branch assignments.
+
+Partner statements use a responsive table with filtered totals and a detail dialog. The dialog includes billing, settlement, receipt status and receipt upload. Closing it retains the current filters and page. The customer redemption list remains unchanged.
+
+Verified role boundaries and removal in isolated MariaDB, plus Chromium coverage for filtered statements, the transfer date, popup reference, close behavior and layout at 320, 390, 768 and 1280 pixels.

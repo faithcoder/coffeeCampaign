@@ -57,3 +57,49 @@
 .branchMatches button:focus-visible{outline-offset:-3px}
 .branchMatches span{flex:1;min-width:0}
 .branchMatches small{display:block;color:#496656;font-weight:400;margin-top:4px}
+.partnerHome .visitLog{padding:clamp(12px,3vw,28px);font-variant-numeric:tabular-nums;margin-top:22px}
+.statementHeading{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:16px}
+.statementHeading h2,.statementHeading .downloadLink{margin:0}
+.visitLog summary{cursor:pointer;font-weight:600;font-size:14px;padding:10px 0}
+.visitLog>details form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:end}
+.visitLog>details form>*{min-width:0;margin:0}
+.statementTotals{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;background:#eff6f2;border-radius:12px;padding:18px;margin:16px 0 6px}
+.statementTotals dt{color:#47665b;font-size:13px}
+.statementTotals dd{text-align:left;font-weight:700;font-size:clamp(15px,1.7vw,20px);margin:7px 0 0;overflow-wrap:anywhere}
+.statementTable{width:100%;border-collapse:collapse;text-align:left;font-size:14px;margin-top:12px}
+.statementTable th,.statementTable td{padding:14px 8px;border-bottom:1px solid #dee9e2;overflow-wrap:anywhere}
+.statementTable th{font-size:12px;color:#47665b;background:#f5f8f6}
+.statementTable td:first-child,.statementTable td:nth-child(2){max-width:180px}
+.statementTable .amount{text-align:right}
+.statementTable small{display:block;color:#547266;margin-top:4px}
+.statementTable button.quiet{margin:0;padding:9px 11px;font-size:13px}
+.statementTable tbody tr{cursor:pointer}
+.statementTable tbody tr:hover,.statementTable tbody tr:focus-within{background:#f4faf7}
+.statementTable .compactCell{display:none}
+.statementStatus{display:inline-block;font-size:12px;border-radius:6px;background:#f2f4f3;padding:5px 8px;text-transform:capitalize}
+.statementStatus:is([data-status=approved],[data-status=paid]){color:#075e43;background:#def6e9}
+.statementStatus:is([data-status=missing],[data-status=disputed],[data-status=rejected]){color:#87430a;background:#fff2df}
+.visitLog .pagination{margin-top:18px;justify-content:space-between}
+.visitLog .detailDialog{border:0;border-radius:16px;padding:0;width:min(520px,94vw);max-width:none;max-height:90dvh;color:#173b32;overflow-wrap:anywhere}
+.visitLog .detailDialog::backdrop{background:#06201980}
+.visitLog .dialogTitle{position:sticky;top:0;background:white;border-bottom:1px solid #dee9e2;display:flex;align-items:center;justify-content:space-between;padding:10px 20px;z-index:1}
+.visitLog .dialogTitle h2{font-size:20px;margin:0}
+.visitLog .iconBtn{background:transparent;color:inherit;padding:8px;margin:0;display:grid;place-items:center}
+.visitLog .dialogBody{padding:20px;font-size:14px}
+.visitLog .dialogBody p{margin:8px 0 12px}
+.visitLog .dialogBody h3{border-top:1px solid #dee9e2;padding-top:15px}
+.visitLog .statementCode{font-size:22px;letter-spacing:.04em}
+.visitLog .factsList{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:10px 14px;font-size:14px}
+.visitLog .factsList dt{color:#547266}
+.visitLog .factsList dd{text-align:right;margin:0;font-weight:600;overflow-wrap:anywhere}
+@media(max-width:850px){
+.statementTable .wideCell{display:none}
+.statementTable .compactCell{display:block}
+.statementTable .amount small{text-transform:capitalize}
+.visitLog>details form .coordinateFields{grid-template-columns:minmax(0,1fr)}
+.statementTable{table-layout:fixed;font-size:13px}
+.statementTable th:last-child{width:66px}
+.statementTable th,.statementTable td{padding:12px 4px}
+.statementTotals{grid-template-columns:repeat(2,minmax(0,1fr));padding:12px}
+.visitLog>details form{grid-template-columns:minmax(0,1fr)}
+}

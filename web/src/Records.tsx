@@ -124,6 +124,7 @@ function CustomerHistory({ id, api }: { id: string; api: Api }) {
   );
 }
 export function Records({
+  superUser,
   page,
   api,
   create,
@@ -131,6 +132,7 @@ export function Records({
 }: {
   page: string;
   api: Api;
+  superUser: boolean;
   create: boolean;
   changed: () => void;
 }) {
@@ -355,6 +357,17 @@ export function Records({
                 <button disabled={!valid}>Save customer name</button>
               </form>
             </details>
+            {superUser && (
+              <RemoveCustomer
+                key={r.id}
+                email={r.email}
+                busy={busy}
+                available={Number(r.available)}
+                remove={() =>
+                  act(`users/${r.id}/remove`, { role: 'customer', previous: r.email, confirmed: true })
+                }
+              />
+            )}
           </>
         );
 
@@ -1034,5 +1047,50 @@ export function Records({
         </>
       )}
     </>
+  );
+}
+
+function RemoveCustomer({
+  email,
+  available,
+  busy,
+  remove,
+}: {
+  email: string;
+  available: number;
+  busy: boolean;
+  remove: () => Promise<void>;
+}) {
+  const [confirm, setConfirm] = useState(false);
+  return (
+    <div className="removeCustomer">
+      {!confirm ? (
+        <button className="quiet" disabled={busy} onClick={() => setConfirm(true)}>
+          Remove customer
+        </button>
+      ) : (
+        <>
+          <strong>Remove {email}?</strong>
+          {available > 0 ? (
+            <p>This customer has active vouchers. Resolve them in Vouchers before removing the account.</p>
+          ) : (
+            <p>
+              Removal ends all sessions and frees the email for reuse. Voucher, redemption and audit history
+              stays on the original account. You cannot undo this here.
+            </p>
+          )}
+          <div className="memberActions">
+            {available === 0 && (
+              <button disabled={busy} onClick={() => void remove()}>
+                Confirm removal
+              </button>
+            )}
+            <button className="quiet" disabled={busy} onClick={() => setConfirm(false)}>
+              Cancel
+            </button>
+          </div>
+        </>
+      )}
+    </div>
   );
 }

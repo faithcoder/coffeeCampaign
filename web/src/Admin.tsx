@@ -357,6 +357,7 @@ export function Admin({
             <Redemptions api={api} />
           ) : (
             <Records
+              superUser={!!user.superUser}
               key={page}
               api={api}
               page={page}

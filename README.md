@@ -32,7 +32,7 @@ Run owner setup once. It generates a reusable password for abdullah.alarif@hosti
 
 ### Administrator and customer management
 
-Sign in again after deployment to obtain a password-authenticated session. Under Settings → Add Users, password administrators can list users, create administrators and reset passwords. Resetting a password signs that user out everywhere. Only the owner can change the owner password. Legacy verification-code accounts keep their sign-in method. Existing passwords are never displayed.
+Sign in again after deployment to obtain a password-authenticated session. Under Settings → Add Users, password administrators can list administrators, create administrators and reset passwords. Resetting a password signs that user out everywhere. Only the owner can change the owner password. Legacy verification-code accounts keep their sign-in method. Existing passwords are never displayed.
 
 Customers → Add customer and Customers → customer details → Issue another voucher require a distinct, unused paid invoice matching the email. Check invoice previews eligibility. The same check runs under a database lock on submission. The source is the stored signed Upmind v1 event. This does not query billing in real time or detect subsequent refunds. The upstream sender must sign only eligible paid invoices. With automatic issuance enabled, successful payments already have vouchers and cannot be reused. To queue new signed events for dashboard issuance instead, set TEST_UPMIND_REVIEW_ONLY=true and restart. The default remains automatic. Test grants use a separate reserved TEST: reference and do not verify a payment.
 
@@ -41,6 +41,10 @@ Admin-created branches receive unique BR- codes followed by four digits (for exa
 ### Optional external tests
 
 Run `npm run migrate` with the site's private database environment to apply 056_delivery_mode.sql before starting the new worker. Existing vouchers retain their original references. New voucher codes are randomly selected from HC-0001 through HC-9999, without reuse. A full pool blocks new issuance.
+
+Settings → Add Users lists administrators only. For customer removal, the super admin opens Customers → Customer details → Remove customer and confirms. Resolve active vouchers and independent branch contacts first. Historical transactions remain linked to the original user ID. Manage businesses and branch assignments in Partners.
+
+Partners open Statement and select a row or View to see bill and settlement details and submit a receipt when eligible. Filters and CSV export apply to the full matching set.
 
 Settings → Add Users manages administrator accounts. Settings → Email & SMS controls outgoing messages. Delivery starts in Test after this upgrade. Test messages stay local, including OTPs. Check SMTP authentication and SMS balance without sending messages. Save both provider configurations before enabling Live. To authorize all supported destinations, set these Enhance worker variables and restart the worker.
 

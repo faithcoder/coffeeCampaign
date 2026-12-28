@@ -149,11 +149,22 @@ try {
     previous: liveVoucher.email,
     confirmed: true,
   });
-  for (const role of ['customer', 'partner']) {
+  await expectHttp(422, `${users}/${partner.id}/remove`, master, {
+    role: 'partner',
+    previous: partner.email,
+    confirmed: true,
+  });
+  await expectHttp(409, `${users}/${partner.id}/remove`, master, {
+    role: 'customer',
+    previous: partner.email,
+    confirmed: true,
+  });
+  {
+    const role = 'customer';
     const candidate = await actor(role);
     const path = `${users}/${candidate.id}/remove`;
     const data = { role, previous: candidate.email, confirmed: true };
-    const listPath = `${users}?role=${role}&search=${encodeURIComponent(candidate.email)}`;
+    const listPath = `/admin/list/customers?page=1&q=${encodeURIComponent(candidate.email)}`;
     assert.equal((await (await expectHttp(200, listPath, master)).json()).total, 1);
     await expectHttp(403, path, staff, data);
     await expectHttp(403, path, { ...master, csrf: randomUUID() }, data);

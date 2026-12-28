@@ -77,6 +77,7 @@ try {
   await expect(dialog.getByText('SYNC-REVIEW-101', { exact: true })).toBeVisible();
   await dialog.getByRole('link', { name: 'View customer' }).click();
   await expect(dialog.locator('.customerHistory a').first()).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Remove customer' })).toHaveCount(0);
   await dialog.getByRole('button', { name: 'Close dialog' }).click();
   await expect(page.getByRole('button', { name: /Add customer|Issue another voucher/ })).toHaveCount(0);
   await nav.getByRole('button', { name: 'Vouchers' }).click();
@@ -127,12 +128,7 @@ try {
   await expect(dialog.getByText(/Mobile sign-in enabled for/)).toBeVisible();
   await dialog.getByRole('button', { name: 'Close dialog' }).click();
   await nav.getByRole('button', { name: 'Settings' }).click();
-  const roles = page.getByRole('group', { name: 'Account type' });
-  await roles.getByRole('button', { name: 'Customers' }).click();
-  await page.getByLabel('Search customers').fill(recipient);
-  await expect(page.locator('.memberRecord').getByText(recipient, { exact: true })).toBeVisible();
-  await expect(page.locator('.memberRecord button')).toHaveCount(0);
-  await roles.getByRole('button', { name: 'Administrators' }).click();
+  await expect(page.getByRole('group', { name: 'Account type' })).toHaveCount(0);
   const directory = page.getByLabel('Search administrators');
   await directory.fill(email);
   await expect(page.locator('.memberRecord')).toHaveCount(1);

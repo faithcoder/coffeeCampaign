@@ -723,7 +723,7 @@ function App() {
                   </>
                 )}
                 {(section === 'partner-statement' || section === 'redemptions') && (
-                  <VisitHistory api={api} role={user.role} onOpen={setSuccess} />
+                  <VisitHistory csrf={csrf} api={api} role={user.role} onOpen={setSuccess} />
                 )}
                 {section === 'branch-management' && <OutletManagement api={api} />}
                 {section === 'profile' && <PhoneSettings api={api} profile={user} />}
