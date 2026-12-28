@@ -436,3 +436,5 @@ Local checks passed for type checking, ESLint, Prettier, build, Pint, PHPUnit (9
 Fast-forwarded to 736aa3a. Reused the existing staff-only membership phone endpoint for the verified branch contact flow. The administrator must select an accepted branch member and confirm personal ownership before granting mobile sign-in. Shop alerts remain independent. Added an exact-email account type check for recent staff sessions and super-admin initial password setup for existing non-reserved administrators only. No account merging, role changes or new database migrations.
 
 Verified linked and unlinked OTP behavior, scoped branch controls, account type lookup, rejected cross-role password operations, session revocation, initial password and stale setup protection. The full isolated MariaDB and Chromium regression suite passed, including the 57-migration restore. No real account changes or external OTP delivery.
+
+After deployment, GitHub Actions reported PKSA-xfng-ksst-nh51. Updated only league/commonmark from 2.11.1 to 2.12.0. Composer audit, Pint, 92 PHP tests and the full isolated MariaDB and browser suite passed again.
