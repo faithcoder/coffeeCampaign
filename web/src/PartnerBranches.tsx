@@ -101,7 +101,13 @@ export function PartnerBranches({ api, revision, add }: { api: Api; revision: nu
               <p role="status">{notice}</p>
             </>
           )}
-          <OutletEditor key={`${branch.id}:${branch.revision}`} api={api} outlet={branch} refresh={refresh} />
+          <OutletEditor
+            admin
+            key={`${branch.id}:${branch.revision}`}
+            api={api}
+            outlet={branch}
+            refresh={refresh}
+          />
         </Modal>
       )}
     </div>

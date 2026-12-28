@@ -399,7 +399,9 @@ function App() {
                     <p className="hint">
                       Codes expire in five minutes.{' '}
                       {loginMethod === 'phone'
-                        ? 'If no SMS arrives, sign in by email and open Phone sign-in settings to verify your number.'
+                        ? partner
+                          ? 'No SMS? Use your partner email and verify a personal mobile in Profile → Phone sign-in settings. A verified shop contact alone cannot sign in.'
+                          : 'If no SMS arrives, sign in by email and open Phone sign-in settings to verify your number.'
                         : 'Check your inbox and spam folder.'}
                     </p>
                   </>

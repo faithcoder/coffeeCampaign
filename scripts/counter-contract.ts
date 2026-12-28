@@ -62,6 +62,14 @@ try {
     await expectHttp(200, '/auth/verify', undefined, { challengeId, code: otp.payload.code });
   }
   await expectHttp(200, phonePath, admin, { ...phoneLink, link: false });
+  await db.execute('DELETE FROM rate_limits WHERE bucket=SHA2(?,256)', [`otp:contact:${phoneLink.phone}`]);
+  const unlinked = await (
+    await expectHttp(200, '/auth/request', undefined, { contact: phoneLink.phone, portal: 'partner' })
+  ).json();
+  assert.equal(
+    (await rows(db, 'SELECT id FROM otp_challenges WHERE id=?', [unlinked.challengeId])).length,
+    0,
+  );
   const payload = {
     ...signed(customer.email),
     customerId: '000123',

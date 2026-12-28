@@ -2,20 +2,128 @@ import { AdminTable, Modal, Facts } from './AdminTable';
 import { Status, date } from './AdminShared';
 import { useEffect, useState } from 'react';
 import type { Api } from './AdminShared';
+type Member = {
+  user_id: string;
+  outlet_id: string;
+  outlet_name: string;
+  partner_name: string;
+  name: string;
+  email: string;
+  manages_business: number;
+  shop_phone: string | null;
+  login_phones: string | null;
+};
+function loginPhone(
+  member: Member,
+  phone: string,
+  link: boolean,
+  action: (url: string, body: unknown, message: string) => Promise<void>,
+) {
+  const warning = link
+    ? `Is ${phone} personal to ${member.email}? It will grant access to all their branches, even if the shop contact changes. Never link a shared phone.`
+    : `Remove ${phone} from ${member.email} and end their mobile sessions?`;
+  if (window.confirm(warning))
+    void action(
+      '/admin/partner-memberships/phone',
+      { userId: member.user_id, outletId: member.outlet_id, phone, link, confirmed: true },
+      link
+        ? 'Partner can sign in by mobile or email.'
+        : 'Mobile sign-in removed. Email sign-in remains available.',
+    );
+}
+
+export function BranchLoginPhone({ api, outletId, phone }: { api: Api; outletId: string; phone: string }) {
+  const [members, setMembers] = useState<Member[]>(),
+    [selected, select] = useState(''),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState('');
+  useEffect(() => {
+    let active = true;
+    api(`/admin/partner-memberships?outletId=${outletId}`)
+      .then((rows) => {
+        if (active) setMembers(rows);
+      })
+      .catch((e) => {
+        if (active) setError(e.message);
+      });
+    return () => {
+      active = false;
+    };
+  }, [api, outletId]);
+  const linked = members?.find((m) => m.login_phones?.split(',').includes(phone));
+  const eligible = members?.filter((m) => !m.login_phones && m.shop_phone === phone);
+  const chosen = eligible?.find((m) => m.user_id === selected);
+  async function link(url: string, body: unknown) {
+    if (!chosen || busy) return;
+    setError('');
+    setBusy(true);
+    try {
+      await api(url, body);
+      setMembers((rows) =>
+        rows?.map((m) => (m.user_id === chosen.user_id ? { ...m, login_phones: phone } : m)),
+      );
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="summary wrap">
+      <h4>Partner mobile sign-in</h4>
+      {error && <p role="alert">{error}</p>}
+      {linked ? (
+        <p role="status">
+          Mobile sign-in enabled for {linked.email}. Use {phone} at /partner.
+        </p>
+      ) : !members ? (
+        !error && <p>Checking team access…</p>
+      ) : !members.length ? (
+        <p>
+          Invite a team member under <a href="#partners/team">Team access</a>. They must accept by email
+          before linking a mobile.
+        </p>
+      ) : eligible?.length ? (
+        <>
+          <p>
+            Shop alerts are active. Link this number only if it belongs to one person. Shared phones should
+            receive alerts only.
+          </p>
+          <label>
+            Partner account
+            <select
+              aria-label="Partner account"
+              disabled={busy}
+              value={selected}
+              onChange={(e) => select(e.target.value)}
+            >
+              <option value="">Choose a team member</option>
+              {eligible.map((m) => (
+                <option key={m.user_id} value={m.user_id}>
+                  {m.name} · {m.email}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button
+            type="button"
+            disabled={!chosen || busy}
+            onClick={() => chosen && loginPhone(chosen, phone, true, link)}
+          >
+            Link verified number for sign-in
+          </button>
+        </>
+      ) : (
+        <p>
+          Review existing mobile links under <a href="#partners/team">Team access</a>.
+        </p>
+      )}
+    </div>
+  );
+}
 export function PartnerInvitations({ api }: { api: Api }) {
   const [inviting, setInviting] = useState(false);
   type Invitation = { id: string; email: string; name: string; state: string; expires_at: string };
-  type Member = {
-    user_id: string;
-    outlet_id: string;
-    outlet_name: string;
-    partner_name: string;
-    name: string;
-    email: string;
-    manages_business: number;
-    shop_phone: string | null;
-    login_phones: string | null;
-  };
   const [focus, setFocus] = useState<(Invitation & { invite: true }) | (Member & { invite?: false }) | null>(
     null,
   );
@@ -29,19 +137,6 @@ export function PartnerInvitations({ api }: { api: Api }) {
     [error, setError] = useState(''),
     [status, setStatus] = useState(''),
     [busy, setBusy] = useState(false);
-  function loginPhone(member: Member, phone: string, link: boolean) {
-    const warning = link
-      ? `Is ${phone} personal to ${member.email}? It will grant access to all their branches, even if the shop contact changes. Never link a shared phone.`
-      : `Remove ${phone} from ${member.email} and end their mobile sessions?`;
-    if (window.confirm(warning))
-      void action(
-        '/admin/partner-memberships/phone',
-        { userId: member.user_id, outletId: member.outlet_id, phone, link, confirmed: true },
-        link
-          ? 'Partner can sign in by mobile or email.'
-          : 'Mobile sign-in removed. Email sign-in remains available.',
-      );
-  }
   async function refresh() {
     const [o, i, m] = await Promise.all([
       api('/admin/partner-outlets'),
@@ -153,9 +248,9 @@ export function PartnerInvitations({ api }: { api: Api }) {
       <h3>Branch access</h3>
       <AdminTable
         title="Branch access"
-        columns={['Name', 'Email', 'Partner', 'Branch'].map((label) => ({ label }))}
+        columns={['Name', 'Email', 'Partner', 'Branch', 'Login mobile'].map((label) => ({ label }))}
         rows={members.map((m) => ({ ...m, id: m.user_id + m.outlet_id }))}
-        cells={(m) => [m.name, m.email, m.partner_name, m.outlet_name]}
+        cells={(m) => [m.name, m.email, m.partner_name, m.outlet_name, m.login_phones || 'Email only']}
         select={(m) => {
           setReason('');
           setFocus(m);
@@ -220,7 +315,7 @@ export function PartnerInvitations({ api }: { api: Api }) {
                       type="button"
                       className="quiet"
                       disabled={busy}
-                      onClick={() => loginPhone(focus, phone, false)}
+                      onClick={() => loginPhone(focus, phone, false, action)}
                     >
                       Unlink {phone}
                     </button>
@@ -232,7 +327,7 @@ export function PartnerInvitations({ api }: { api: Api }) {
                   <button
                     type="button"
                     disabled={busy}
-                    onClick={() => loginPhone(focus, focus.shop_phone!, true)}
+                    onClick={() => loginPhone(focus, focus.shop_phone!, true, action)}
                   >
                     Link {focus.shop_phone} for login
                   </button>

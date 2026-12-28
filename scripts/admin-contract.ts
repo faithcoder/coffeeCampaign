@@ -39,6 +39,19 @@ try {
       await expectHttp(403, path, role);
     }
   }
+  const lookup = `${users}/lookup`;
+  await expectHttp(403, lookup, otp, { email: partner.email });
+  await expectHttp(403, lookup, partner, { email: customer.email });
+  await expectHttp(403, lookup, { ...staff, csrf: randomUUID() }, { email: customer.email });
+  for (const [address, role] of [
+    [customer.email, 'customer'],
+    [partner.email, 'partner'],
+    [staff.email, 'admin'],
+    [newEmail(), 'none'],
+  ]) {
+    const result = await expectHttp(200, lookup, staff, { email: address.toUpperCase() });
+    assert.deepEqual(await result.json(), { role });
+  }
   await expectHttp(403, users, otp);
   await expectHttp(403, users, otp, { email: newEmail(), password });
   await expectHttp(403, users, { ...staff, csrf: randomUUID() }, { email: newEmail(), password });
@@ -126,6 +139,15 @@ try {
   assert.equal((await rows(db, 'SELECT id FROM users WHERE id=?', [target.id])).length, 1);
   await addStaff(db, { email: owner, password });
   const master = await login(owner, password, true);
+  const firstPassword = { password: randomUUID(), initial: true };
+  const setPassword = `${users}/${otp.id}/password`;
+  await expectHttp(403, setPassword, staff, firstPassword);
+  for (const account of [partner, customer])
+    await expectHttp(403, `${users}/${account.id}/password`, master, firstPassword);
+  await expectHttp(200, setPassword, master, firstPassword);
+  await expectHttp(409, setPassword, master, firstPassword);
+  assert.equal((await login(otp.email, firstPassword.password)).id, otp.id);
+  await expectHttp(401, dashboard, otp);
   await expectHttp(403, `${users}/${master.id}/password`, staff, { password });
   await expectHttp(403, `${users}/${master.id}/manage`, staff, { ...remove, previous: owner });
   const list = (await (await expectHttp(200, users, staff)).json()) as {

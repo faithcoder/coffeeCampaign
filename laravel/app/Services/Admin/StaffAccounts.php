@@ -22,9 +22,21 @@ final class StaffAccounts
             ->orderByDesc('u.created_at')->orderByDesc('u.id')->get()->map(function ($user) use ($actor) {
                 $user->owner = $user->email === Access::OWNER;
                 $user->canManage = !$user->owner && $user->id !== $actor->id;
-                $user->canReset = $user->has_password && (!$user->owner || ($actor->superUser && $actor->id === $user->id));
+                $user->canReset = $user->has_password
+                    ? (!$user->owner || ($actor->superUser && $actor->id === $user->id))
+                    : ($actor->superUser && !$user->owner && $user->email !== Access::DEMO);
                 return Catalog::dates((array) $user);
             })->all();
+    }
+
+    public function lookup(string $email): array
+    {
+        $role = CampaignUser::query()->where('email', $email)->value('role');
+        if (!$role && DB::table('partner_invitations')->where(['email' => $email, 'state' => 'pending'])
+            ->whereRaw('expires_at > UTC_TIMESTAMP(3)')->exists()) {
+            $role = 'invited';
+        }
+        return ['role' => $role ?? 'none'];
     }
 
     private function encode(#[\SensitiveParameter] string $password): string
@@ -83,23 +95,40 @@ final class StaffAccounts
                 Access::audit($actor?->id ?? $id, 'admin.created', $id);
             }, 3);
         } catch (UniqueConstraintViolationException) {
-            Access::reject(409, 'exists', 'Email already registered. Existing access was preserved.');
+            Access::reject(409, 'exists', match ($this->lookup($email)['role']) {
+                'partner' => 'This email belongs to a partner. Use Partners → Team access for email or mobile sign-in.',
+                'customer' => 'This email belongs to a customer. Customer sign-in uses a verification code. Use a separate email for staff access.',
+                default => 'Administrator already registered. Refresh the list and search for this email.',
+            });
         }
     }
 
-    public function reset(CampaignUser $actor, string $id, #[\SensitiveParameter] string $password): void
+    public function reset(CampaignUser $actor, string $id, #[\SensitiveParameter] string $password, bool $initial): void
     {
         $hash = $this->encode($password);
-        DB::transaction(function () use ($actor, $id, $hash) {
+        DB::transaction(function () use ($actor, $id, $hash, $initial) {
             $this->lockActor($actor);
-            $target = DB::table('users as u')->join('staff_credentials as c', 'c.user_id', '=', 'u.id')
-                ->where(['u.id' => $id, 'u.role' => 'admin'])->lockForUpdate()->first(['u.email']);
-            if (!$target || ($target->email === Access::OWNER && (!$actor->superUser || $actor->id !== $id))) {
+            $target = CampaignUser::query()->whereKey($id)->where('role', 'admin')->lockForUpdate()->first();
+            if (!$target || str_starts_with($target->email, 'removed:')
+                || ($target->email === Access::OWNER && (!$actor->superUser || $actor->id !== $id))) {
                 Access::reject(403, 'protected', 'This account cannot be reset from your session.');
             }
-            DB::table('staff_credentials')->where('user_id', $id)->update(['password_hash' => $hash]);
+            $credentials = DB::table('staff_credentials')->where('user_id', $id);
+            if ($initial && (!$actor->superUser || in_array($target->email, [Access::DEMO, Access::OWNER], true))) {
+                Access::reject(403, 'protected', 'Only the super admin can set an initial staff password.');
+            }
+            if ($credentials->lockForUpdate()->first(['user_id']) !== null) {
+                if ($initial) {
+                    Access::reject(409, 'stale', 'Password already set. Refresh the list.');
+                }
+                $credentials->update(['password_hash' => $hash]);
+            } elseif ($initial) {
+                DB::table('staff_credentials')->insert(['user_id' => $id, 'password_hash' => $hash]);
+            } else {
+                Access::reject(403, 'protected', 'This administrator has no password. Contact the super admin.');
+            }
             $this->invalidate($id, [$target->email]);
-            Access::audit($actor->id, 'admin.password_reset', $id);
+            Access::audit($actor->id, $initial ? 'admin.password_set' : 'admin.password_reset', $id);
         }, 3);
     }
 

@@ -31,6 +31,12 @@ final class StaffController
         return response()->json($this->accounts->listing($request->user()));
     }
 
+    public function lookup(Request $request): JsonResponse
+    {
+        $data = $this->fields($request, ['email' => self::EMAIL]);
+        return response()->json($this->accounts->lookup(strtolower($data['email'])));
+    }
+
     public function create(Request $request): JsonResponse
     {
         $data = $this->fields($request, ['email' => self::EMAIL, 'password' => self::PASSWORD]);
@@ -40,8 +46,8 @@ final class StaffController
 
     public function reset(Request $request, string $id): JsonResponse
     {
-        $data = $this->fields($request, ['password' => self::PASSWORD]);
-        $this->accounts->reset($request->user(), $id, $data['password']);
+        $data = $this->fields($request, ['password' => self::PASSWORD, 'initial' => 'sometimes|boolean:strict']);
+        $this->accounts->reset($request->user(), $id, $data['password'], $data['initial'] ?? false);
         return response()->json(['signedOut' => $request->user()->id === $id]);
     }
 

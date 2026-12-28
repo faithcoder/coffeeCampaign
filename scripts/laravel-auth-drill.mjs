@@ -115,7 +115,17 @@ export async function authDrill(options, root, driver) {
       delete hosted.LARAVEL_STORAGE_PATH;
       delete hosted.APP_CONFIG_CACHE;
       artisan('optimize');
-      assert.match(artisan('route:list'), /108.*routes/);
+      const routes = JSON.parse(artisan('route:list', '--json'));
+      for (const uri of [
+        'api/admin/users/lookup',
+        'api/auth/request',
+        'api/admin/partner-memberships/phone',
+      ]) {
+        assert(
+          routes.some((route) => route.uri === uri && route.method === 'POST'),
+          uri,
+        );
+      }
     }
     if (!archive && hosted.DB_SOCKET.startsWith('/tmp/coffee-drill-')) {
       const fixture = await mysql.createConnection({ socketPath: hosted.DB_SOCKET, user: 'root' });

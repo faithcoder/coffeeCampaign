@@ -112,10 +112,27 @@ try {
   );
   assert.equal(Number(manual.people), 1);
   assert.equal(Number(manual.codes), 2);
+  await nav.getByRole('button', { name: 'Partners', exact: true }).click();
+  await page.getByRole('link', { name: 'Branches', exact: true }).click();
+  await page.getByLabel('Search branches').fill('Browser Café Updated');
+  await page.getByRole('table', { name: 'Branches' }).getByRole('button').first().click();
+  await expect(dialog.getByLabel('Branch name', { exact: true })).toHaveValue('Browser Café Updated');
+  await expect(dialog.getByText(/Verified contact:/)).toBeVisible();
+  await expect(dialog.getByRole('heading', { name: 'Partner mobile sign-in' })).toBeVisible();
+  await expect(dialog).toContainText('Choose a team member');
+  const account = dialog.getByRole('combobox', { name: 'Partner account' });
+  await account.selectOption({ index: 1 });
+  page.once('dialog', async (prompt) => prompt.accept());
+  await dialog.getByRole('button', { name: 'Link verified number for sign-in' }).click();
+  await expect(dialog.getByText(/Mobile sign-in enabled for/)).toBeVisible();
+  await dialog.getByRole('button', { name: 'Close dialog' }).click();
   await nav.getByRole('button', { name: 'Settings' }).click();
   const directory = page.getByLabel('Search administrators');
   await directory.fill(email);
   await expect(page.locator('.memberRecord')).toHaveCount(1);
+  await directory.fill(recipient);
+  await page.getByRole('button', { name: 'Check account type' }).click();
+  await expect(page.getByText(/Customer account. Sign in by code/)).toBeVisible();
   await directory.clear();
   const activeAdmins = await rows(
     db,

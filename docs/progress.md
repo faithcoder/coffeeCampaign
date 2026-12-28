@@ -430,3 +430,9 @@ Added DEVELOPMENT_GUIDELINES.md, an isolated ESLint and Prettier toolchain, GitH
 Added a fresh CSP nonce per page for the compiled module and tightened CSRF and Upmind header validation without changing the external request contract. Existing invoice deduplication and retry behavior remain in place. No database migrations, proxy changes or production credential changes.
 
 Local checks passed for type checking, ESLint, Prettier, build, Pint, PHPUnit (92 tests and 228 assertions), 32 Node tests, 18 database tests, Laravel and Chromium workflows, 57-migration restore and initial and repeat Enhance deployment rehearsals. Both npm dependency audits and the Composer audit reported no known advisories. No hosted tests or external deliveries were performed. GitHub CI execution and hosted security checks remain unverified until release.
+
+## Partner sign-in and account lookup
+
+Fast-forwarded to 736aa3a. Reused the existing staff-only membership phone endpoint for the verified branch contact flow. The administrator must select an accepted branch member and confirm personal ownership before granting mobile sign-in. Shop alerts remain independent. Added an exact-email account type check for recent staff sessions and super-admin initial password setup for existing non-reserved administrators only. No account merging, role changes or new database migrations.
+
+Verified linked and unlinked OTP behavior, scoped branch controls, account type lookup, rejected cross-role password operations, session revocation, initial password and stale setup protection. The full isolated MariaDB and Chromium regression suite passed, including the 57-migration restore. No real account changes or external OTP delivery.

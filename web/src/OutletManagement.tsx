@@ -1,3 +1,4 @@
+import { BranchLoginPhone } from './PartnerInvitations';
 import { Logo } from './Brand';
 import { Business } from './Business';
 import { useEffect, useState } from 'react';
@@ -50,10 +51,12 @@ export function OutletManagement({ api }: { api: Api }) {
   );
 }
 export function OutletEditor({
+  admin = false,
   outlet,
   api,
   refresh,
 }: {
+  admin?: boolean;
   outlet: import('./AdminShared').BranchRecord;
   api: Api;
   refresh: () => Promise<void>;
@@ -151,10 +154,16 @@ export function OutletEditor({
           ? `Verified contact: ${outlet.phone}`
           : 'No verified shop contact. Informational redemption SMS is unavailable.'}
       </p>
-      <p>
-        Verification enables redemption alerts. For partner login, link a personal number under Team access or
-        verify it in Profile → Phone sign-in settings.
-      </p>
+      {admin && !!outlet.active && !!outlet.phone_verified ? (
+        <BranchLoginPhone api={api} outletId={outlet.id} phone={outlet.phone} />
+      ) : (
+        <p>
+          Shop verification enables alerts only.{' '}
+          {admin
+            ? 'Activate the branch and verify its number before linking a partner.'
+            : 'To sign in with your own mobile, verify it separately in Profile → Phone sign-in settings.'}
+        </p>
+      )}
       <form
         onSubmit={(e) => {
           e.preventDefault();

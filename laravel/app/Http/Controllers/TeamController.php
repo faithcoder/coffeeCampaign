@@ -24,10 +24,12 @@ final class TeamController
         return response()->json($rows->map(fn ($row) => Catalog::dates((array)$row)));
     }
 
-    public function members(): JsonResponse
+    public function members(Request $request): JsonResponse
     {
+        $branch = $request->validate(['outletId' => 'sometimes|uuid'])['outletId'] ?? null;
         return response()->json(DB::table('memberships as m')->join('users as u', 'u.id', '=', 'm.user_id')
             ->join('outlets as o', 'o.id', '=', 'm.outlet_id')->join('partners as p', 'p.id', '=', 'o.partner_id')
+            ->when($branch, fn ($query) => $query->where('o.id', $branch))
             ->where('o.archived', 0)->orderBy('u.email')->orderBy('o.name')
             ->get([DB::raw('IF(o.active AND o.phone_verified, o.phone, NULL) AS shop_phone'),
                 DB::raw("(SELECT GROUP_CONCAT(value ORDER BY value) FROM contacts WHERE user_id=u.id AND kind='phone') AS login_phones"),

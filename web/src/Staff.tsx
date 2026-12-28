@@ -107,6 +107,7 @@ type Member = {
   canReset: boolean;
 };
 function Directory({ api, revision }: { api: Api; revision: number }) {
+  const [account, setAccount] = useState('');
   const [reload, setReload] = useState(0);
   const [search, setSearch] = useState(''),
     [loading, setLoading] = useState(true);
@@ -124,6 +125,7 @@ function Directory({ api, revision }: { api: Api; revision: number }) {
     let current = true;
     setLoading(true);
     setSearch('');
+    setAccount('');
     setTarget(undefined);
     api('/admin/users')
       .then((list) => {
@@ -158,15 +160,67 @@ function Directory({ api, revision }: { api: Api; revision: number }) {
           type="search"
           aria-label="Search administrators"
           placeholder="Search by email"
+          disabled={busy}
           value={search}
           onChange={(e) => {
             setTarget(undefined);
             setSearch(e.target.value);
+            setAccount('');
+            setMessage('');
           }}
         />
         <span>{loading ? 'Loading…' : `${filtered.length} of ${users.length} accounts`}</span>
       </div>
-      {!loading && !filtered.length && !message && <p>No matching administrators.</p>}
+      {!loading && !filtered.length && (
+        <>
+          <p>No matching administrators.</p>
+          {search.includes('@') && (
+            <button
+              type="button"
+              className="quiet"
+              disabled={busy}
+              onClick={async () => {
+                setBusy(true);
+                setMessage('');
+                setAccount('');
+                try {
+                  const result = await api('/admin/users/lookup', { email: search.trim() });
+                  setAccount(result.role);
+                } catch (e) {
+                  setMessage((e as Error).message);
+                } finally {
+                  setBusy(false);
+                }
+              }}
+            >
+              Check account type
+            </button>
+          )}
+          {account && (
+            <p role="status">
+              {account === 'partner' ? (
+                <>
+                  Partner account. Sign in with a code at <a href="/partner">Partner sign-in</a>. Manage
+                  linked numbers in <a href="#partners/team">Team access</a>. Partners have no staff password.
+                </>
+              ) : account === 'customer' ? (
+                <>
+                  Customer account. Sign in by code on the <a href="/">homepage</a>. Use a different email for
+                  staff access.
+                </>
+              ) : account === 'invited' ? (
+                <>
+                  Pending partner invitation. Review it in <a href="#partners/team">Team access</a>.
+                </>
+              ) : account === 'admin' ? (
+                'Administrator found. Refresh the list to manage access.'
+              ) : (
+                'No registered account or active invitation for this address.'
+              )}
+            </p>
+          )}
+        </>
+      )}
       {filtered.map((u) => (
         <div key={u.id} className="history memberRecord">
           <div>
@@ -185,7 +239,7 @@ function Directory({ api, revision }: { api: Api; revision: number }) {
             )}
             {u.canReset && (
               <button className="quiet" disabled={busy} onClick={() => start(u, 'password')}>
-                Reset password
+                {u.has_password ? 'Reset password' : 'Set password'}
               </button>
             )}
             {u.canManage && (
@@ -268,7 +322,10 @@ function Directory({ api, revision }: { api: Api; revision: number }) {
                 setBusy(true);
                 setMessage('');
                 try {
-                  const result = await api(`/admin/users/${u.id}/password`, { password });
+                  const result = await api(`/admin/users/${u.id}/password`, {
+                    password,
+                    initial: !u.has_password,
+                  });
                   if (result.signedOut) {
                     location.assign(u.owner ? '/superass' : '/staff');
                     return;
@@ -282,7 +339,11 @@ function Directory({ api, revision }: { api: Api; revision: number }) {
                 }
               }}
             >
-              <p>Changing this password signs the user out on all devices.</p>
+              <p>
+                {u.has_password
+                  ? 'Changing this password signs the user out on all devices.'
+                  : 'This enables password sign-in at /staff and signs out all current sessions. Existing OTP access stays enabled.'}
+              </p>
               <label>
                 New password
                 <input
