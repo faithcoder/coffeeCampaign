@@ -32,11 +32,21 @@ type Member={id:string;email:string;has_password:number;owner:boolean;canManage:
 function Directory({api,revision}:{api:Api;revision:number}){
  const [action,setAction]=useState<'email'|'remove'|'password'>('password');
  function start(user:Member,next:typeof action){setMessage('');setAction(next);setTarget(user)}
+ const [query,setQuery]=useState(''),[reload,setReload]=useState(0);
  const [users,setUsers]=useState<Member[]>([]),[target,setTarget]=useState<Member>(),[message,setMessage]=useState(''),[busy,setBusy]=useState(false);
- useEffect(()=>{api('/admin/users').then(setUsers).catch(e=>setMessage(e.message))},[api,revision]);
+ useEffect(()=>{
+  let active=true;
+  api('/admin/users').then(items=>{if(active)setUsers(items)}).catch(e=>{if(active)setMessage(e.message)});
+  return ()=>{active=false};
+ },[api,revision,reload]);
+ const filtered=users.filter(u=>u.email.toLowerCase().includes(query.trim().toLowerCase()));
  return <div className="wrap">
   <h3>Administrators ({users.length})</h3>
-  {users.map(u=><div key={u.id} className="history" style={{overflowWrap:'anywhere'}}>
+  <p>Administrators sign in at /staff and have full dashboard access. Partner team members are listed in Partners → Team access.</p>
+  <label>Search administrators<input type="search" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search by email"/></label>
+  <button className="quiet" disabled={busy} onClick={()=>{setTarget(undefined);setMessage('');setReload(n=>n+1)}}>Refresh list</button>
+  {query&&!filtered.length&&<p>No matching administrator.</p>}
+  {filtered.map(u=><div key={u.id} className="history" style={{overflowWrap:'anywhere'}}>
    <strong>{u.email}</strong>
    <p>{u.owner?'Super admin':'Administrator'} · {u.has_password?'Password set':'Verification code login'}</p>
    <div style={{display:'flex',flexWrap:'wrap',gap:8}}>

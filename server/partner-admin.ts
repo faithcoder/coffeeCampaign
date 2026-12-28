@@ -96,7 +96,10 @@ export function partnerAdminRouter(pool:Pool){
  });
  router.get('/partner-outlets',async(_req,res)=>res.json(await rows(pool,'SELECT o.id,o.name,o.address,o.code,o.active,o.partner_id,p.name AS partner_name FROM outlets o JOIN partners p ON p.id=o.partner_id WHERE o.archived=0 ORDER BY p.name,o.name')));
  router.get('/partner-invitations',async(_req,res)=>res.json(await rows(pool,"SELECT i.id,i.email,i.name,IF(i.state='pending' AND i.expires_at<=UTC_TIMESTAMP(3),'expired',i.state) state,i.expires_at,i.created_at FROM partner_invitations i ORDER BY created_at DESC LIMIT 200" )));
- router.get('/partner-memberships',async(_req,res)=>res.json(await rows(pool,'SELECT m.manages_business,u.id AS user_id,u.email,u.name,o.id AS outlet_id,o.name AS outlet_name,p.name AS partner_name FROM memberships m JOIN users u ON u.id=m.user_id JOIN outlets o ON o.id=m.outlet_id JOIN partners p ON p.id=o.partner_id ORDER BY u.email,o.name')));
+ router.get('/partner-memberships',async(_req,res)=>res.json(await rows(pool,`SELECT m.manages_business,u.id AS user_id,u.email,u.name,o.id AS outlet_id,o.name AS outlet_name,p.name AS partner_name,
+  IF(o.phone_verified AND o.active AND NOT o.archived,o.phone,NULL) shop_phone,
+  (SELECT GROUP_CONCAT(value ORDER BY value) FROM contacts WHERE user_id=u.id AND kind='phone') login_phones
+  FROM memberships m JOIN users u ON u.id=m.user_id JOIN outlets o ON o.id=m.outlet_id JOIN partners p ON p.id=o.partner_id ORDER BY u.email,o.name`)));
  router.post('/partner-invitations',async(req,res)=>{
   const body=z.object({email:z.email().max(254),name:z.string().min(1).max(120),outletIds:z.array(z.uuid()).min(1).max(200),managesBusiness:z.boolean().default(false)}).parse(req.body);
   const email=body.email.toLowerCase(),id=randomUUID(),token=randomBytes(32).toString('hex');
@@ -129,6 +132,37 @@ export function partnerAdminRouter(pool:Pool){
  router.post('/partner-invitations/:id/revoke',async(req,res)=>{
   const id=z.uuid().parse(req.params.id);const reason=z.string().min(3).max(255).parse(req.body.reason);
   await transaction(pool,async db=>{const [invite]=await rows(db,'SELECT state FROM partner_invitations WHERE id=? FOR UPDATE',[id]);if(!invite||invite.state!=='pending')throw new HttpError(409,'invalid_state','Only pending invitations can be revoked. Remove accepted branch access separately.');await db.execute("UPDATE partner_invitations SET state='revoked' WHERE id=?",[id]);await audit(db,res.locals.user.id,'partner.invitation_revoked',id,{reason})});res.json({status:'revoked'});
+ });
+ router.post('/partner-memberships/phone',async(req,res)=>{
+  const actor=res.locals.user;
+  if(!actor.staffAccess||!(Date.now()-new Date(actor.authenticated_at).getTime()<900000))
+   throw new HttpError(403,'reauthenticate','Sign in with your administrator password before managing partner login numbers.');
+  const {userId,outletId,phone,link}=z.object({userId:z.uuid(),outletId:z.uuid(),phone:z.string().regex(/^\+8801[3-9]\d{8}$/),link:z.boolean(),confirmed:z.literal(true)}).strict().parse(req.body);
+  await transaction(pool,async db=>{
+   const [member]=await rows(db,`SELECT o.phone,o.phone_verified,o.active,o.archived FROM memberships m
+    JOIN outlets o ON o.id=m.outlet_id JOIN users u ON u.id=m.user_id
+    WHERE m.user_id=? AND m.outlet_id=? AND u.role='partner' FOR UPDATE`,[userId,outletId]);
+   if(!member)throw new HttpError(409,'missing','Branch membership changed. Reload the team.');
+   if(link){
+    if(!member.active||member.archived||!member.phone_verified||member.phone!==phone)
+     throw new HttpError(409,'changed','Verify the current branch number first.');
+    if((await rows(db,"SELECT id FROM contacts WHERE kind='phone' AND user_id=? FOR UPDATE",[userId])).length)
+     throw new HttpError(409,'linked','This partner already has a login number. Review it before linking another.');
+    try{
+     await db.execute("INSERT INTO contacts (id,user_id,kind,value,verified_at) VALUES (?,?,'phone',?,UTC_TIMESTAMP(3))",[randomUUID(),userId,phone]);
+    }catch(e:any){
+     if(e.code==='ER_DUP_ENTRY')throw new HttpError(409,'taken','This number belongs to another account.');
+     throw e;
+    }
+   }else{
+    const [result]=await db.execute<import('mysql2/promise').ResultSetHeader>("DELETE FROM contacts WHERE user_id=? AND kind='phone' AND value=?",[userId,phone]);
+    if(!result.affectedRows)throw new HttpError(409,'changed','Number already unlinked.');
+    await db.execute("DELETE FROM sessions WHERE user_id=? AND auth_channel='phone'",[userId]);
+   }
+   await db.execute("UPDATE otp_challenges SET consumed_at=UTC_TIMESTAMP(3) WHERE email=? AND consumed_at IS NULL",[phone]);
+   await audit(db,actor.id,link?'partner.phone_linked':'partner.phone_unlinked',userId,{outletId,lastFour:phone.slice(-4)});
+  });
+  res.json({linked:link});
  });
  router.post('/partner-memberships/manager',async(req,res)=>{
   const body=z.object({userId:z.uuid(),outletId:z.uuid(),enabled:z.boolean(),reason:z.string().trim().min(3).max(255)}).strict().parse(req.body);

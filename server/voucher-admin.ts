@@ -79,7 +79,7 @@ export function voucherAdmin(pool:Pool){
    let delivery='SMS not requested';
    if(input.sendSms){
     const expiry=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Dhaka'}).format(voucher.expires_at);
-    const url=(process.env.APP_URL||'http://localhost:5173').replace(/\/$/,'')+'/dashboard';
+    const url=(process.env.APP_URL||'http://localhost:5173').replace(/\/$/,'')+'/';
     const externalSms=await enqueue(db,'manual-voucher:'+voucher.id,'sms',{template:'manual_voucher',to:phone,
      message:'Hosting.com invoice '+invoiceNumber+' | Voucher '+issued.code+' | Expires '+expiry+' | '+url});
     delivery=externalSms?'Queued for BulkSMSBD':'Queued for local inbox';

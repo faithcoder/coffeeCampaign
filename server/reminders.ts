@@ -3,7 +3,7 @@ import {rows,transaction} from './sql.js';
 import {enqueueMessage} from './templates.js';
 
 export async function queueReminders(pool:Pool){
- const url=(process.env.APP_URL??'http://127.0.0.1:3001')+'/dashboard';
+ const url=(process.env.APP_URL??'http://127.0.0.1:3001')+'/';
  return transaction(pool,async db=>{
   const expiring=await rows(db,`SELECT v.id,u.email FROM vouchers v JOIN users u ON u.id=v.user_id
    WHERE v.state='available' AND v.expires_at>UTC_TIMESTAMP(3) AND v.expires_at<=DATE_ADD(UTC_TIMESTAMP(3),INTERVAL 24 HOUR)

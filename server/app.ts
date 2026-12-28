@@ -36,7 +36,11 @@ export function createApp(pool?:Pool) {
  }
  app.use('/api',(_req,res)=>res.status(503).json({status:'error',error:'not_configured',message:'This capability is not enabled yet.'}));
  app.use(express.static(path.resolve('dist/web')));
- app.get(['/dashboard','/staff','/superass','/partner','/r/:code','/invite/:token'],(_req,res)=>res.sendFile(path.resolve('dist/web/index.html')));
+ app.get('/dashboard',(req,res)=>{
+  const query=req.originalUrl.indexOf('?');
+  res.redirect(302,'/'+(query<0?'':req.originalUrl.slice(query)));
+ });
+ app.get(['/staff','/superass','/partner','/r/:code','/invite/:token'],(_req,res)=>res.sendFile(path.resolve('dist/web/index.html')));
  app.use((error:any,req:express.Request,res:express.Response,_next:express.NextFunction)=>{
   if(!(error instanceof HttpError)&&!(error instanceof ZodError)&&
      (req.path.startsWith('/api/admin/campaigns')||req.path.startsWith('/api/admin/partner-outlets')||req.path.startsWith('/api/admin/delivery-settings')||req.path==='/api/auth/password')&&

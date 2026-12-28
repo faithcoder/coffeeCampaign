@@ -8,7 +8,7 @@ import {enqueue} from './deliveries.js';
 import {readConfig} from './config.js';
 
 function loginUrl(){
- return (process.env.APP_URL??'http://localhost:5173').replace(/\/+$/,'')+'/dashboard';
+ return (process.env.APP_URL??'http://localhost:5173').replace(/\/+$/,'')+'/';
 }
 
 export function readyEmail(to:string,invoiceNumber:string,code:string,offer:string,expires:Date){

@@ -252,6 +252,32 @@ test('Password administrators manage staff, settings and manual vouchers',{skip:
   assert.ok((await h.call("/vouchers",undefined,accountSession)).data[0].outlets.some((o:any)=>o.numeric_code===numeric));
   const created=await h.call('/admin/campaigns',{name:'Coffee',description:'Dhaka',offer:'Free drink',terms:'One time',facePoisha:50000,validityDays:30,startsAt:new Date().toISOString(),endsAt:new Date(Date.now()+86400000).toISOString(),state:'active',automatic:false,outletIds:[branch.data.id]},admin);
   assert.equal(created.status,201,JSON.stringify(created.data));
+  const partnerAccount=await h.user('partner');
+  const mobile='018'+String(randomInt(10000000,99999999));
+  const branchId=branch.data.id;
+  await h.db.execute('INSERT INTO memberships(user_id,outlet_id) VALUES (?,?)',[partnerAccount.id,branchId]);
+  const link={userId:partnerAccount.id,outletId:branchId,phone:normalizePhone(mobile),link:true,confirmed:true};
+  const bind='/admin/partner-memberships/phone';
+  assert.equal((await h.call(bind,link,admin)).status,409);
+  const shop=await h.call('/managed-outlets/'+branchId+'/phone/request',{phone:mobile},admin);
+  const shopId=shop.data.challengeId;
+  assert.equal((await h.call('/managed-outlets/'+branchId+'/phone/verify',{challengeId:shopId,code:await h.code('outlet-phone:'+shopId)},admin)).status,200);
+  assert.equal((await h.call(bind,link,accountSession)).status,403);
+  assert.equal((await h.call(bind,link,admin)).status,200);
+  const member=(await h.call('/admin/partner-memberships',undefined,admin)).data.find((m:any)=>m.user_id===partnerAccount.id);
+  assert.equal(member.login_phones,link.phone);
+  for(const contact of [partnerAccount.email,mobile]){
+   const request=await h.call('/auth/request',{contact,portal:'partner'});
+   const challengeId=request.data.challengeId;
+   const signed=await h.call('/auth/verify',{challengeId,code:await h.code('otp:'+challengeId)});
+   assert.equal(signed.status,200);
+   const identity={cookie:signed.cookie,csrf:signed.data.csrf};
+   assert.equal((await h.call('/me',undefined,identity)).data.user.id,partnerAccount.id);
+   if(contact===mobile){
+    assert.equal((await h.call(bind,{...link,link:false},admin)).status,200);
+    assert.equal((await h.call('/me',undefined,identity)).status,401);
+   }
+  }
   const check=await h.call('/intents',{voucherId:vouchers.data.find((v:any)=>v.code===second.data.code).id,outletId:branch.data.id,bill:'300',acknowledged:true},accountSession);
   assert.equal(check.status,201);
   const redeemed=await h.call('/intents/'+check.data.id+'/confirm',{pin:'a#',idempotencyKey:randomUUID()},accountSession);

@@ -7,7 +7,7 @@ test('Upmind HTTP contract: issuance, replay, validation, review, rejection and 
  const previousOwner=process.env.TEST_VOUCHER_EMAIL_OWNER;
  try{
   delete process.env.TEST_VOUCHER_EMAIL_OWNER;
-  const issued=await post(body);assert.equal(issued.status,201);assert.equal(issued.data.status,'issued');assert.ok(issued.data.loginUrl.endsWith('/dashboard'));assert.equal(issued.data.voucher.code,undefined);
+  const issued=await post(body);assert.equal(issued.status,201);assert.equal(issued.data.status,'issued');assert.ok(issued.data.loginUrl.endsWith('/'));assert.equal(issued.data.voucher.code,undefined);
   const repeated=await post(body);assert.equal(repeated.status,200);assert.equal(repeated.data.status,'already_issued');assert.deepEqual(repeated.data.voucher,issued.data.voucher);
   assert.equal((await post({...body,validatedCode:'0'.repeat(64)})).status,401);assert.equal((await post({...body,email:'other@example.test',validatedCode:'0'.repeat(64)})).status,401,'Authenticate before revealing invoice ownership');
   const conflict=await post({...body,email:'other@example.test',validatedCode:signInvoice(invoiceNumber,'other@example.test',secret)});assert.equal(conflict.status,409);

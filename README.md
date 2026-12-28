@@ -21,6 +21,7 @@ Run owner setup once. It generates a reusable password for abdullah.alarif@hosti
 - Open /superass and submit the owner email and password. The owner signs in with a password only. Keep this unique generated password in a password manager.
 - Use Settings → Add Users within 15 minutes of sign-in to create administrators with individual passwords of 12–128 characters. They sign in at /staff. Existing OTP staff accounts can select Use a verification code. The seeded demo exception does not affect owner authentication.
 - Customers use / and partners use /partner. Partners → Team access shows invitation status and expiry. Copy or resend a pending link within 48 hours. The recipient must verify the invited email.
+- Shop OTP verification enables alerts only. Under Partners → Team access → Branch access, a password administrator may link the verified number to a specific member if it belongs exclusively to that person. This grants access to every branch assigned to that account. Unlink it before reassigning the phone. Changing a shop alert number does not change a personal login. Partners may also sign in by email and verify a personal mobile under Profile → Phone sign-in settings.
 - Verify /api/ready after migration. Leave LOCAL_DEMO_ADMIN=false on Enhance.
 
 ### Administrator and customer management
@@ -64,7 +65,7 @@ Open http://127.0.0.1:3001. The server is bound to loopback only.
 - Test branch PIN: `246810`
 - Submit the sign-in form, then run `npm run inbox` in a local terminal to read the fictional OTP. This command drains pending jobs to the private local Test inbox.
 - Admin: `admin@example.test`; configure MFA first with `node --import tsx scripts/provision-admin.ts admin@example.test`. Import the URI in the resulting private onboarding file into an authenticator and remove that file. Admin sign-in requires both the email OTP and authenticator code.
-- `/r/DEMO-1-1` preselects the fictional Garden Coffee Dhanmondi branch across sign-in. `/dashboard` opens the app.
+- `/r/DEMO-1-1` preselects the fictional Garden Coffee Dhanmondi branch across sign-in. Old `/dashboard` links redirect to `/` and retain receipt query parameters.
 
 ## Setup
 

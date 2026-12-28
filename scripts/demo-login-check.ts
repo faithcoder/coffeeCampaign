@@ -11,7 +11,7 @@ try{
  const page=await browser.newPage({viewport:{width:320,height:800}});
  let challenges=0;
  page.on('request',req=>{if(req.url().endsWith('/auth/request'))challenges++});
- await page.goto(base+'/dashboard');
+ await page.goto(base+'/');
  for(const typed of [false,true]){
   await page.goto(base+"/staff");await page.getByText("Use a verification code").click();
   if(typed)await page.getByLabel('Email address',{exact:true}).fill('admin@example.test');
@@ -49,7 +49,7 @@ try{
      await page.locator('.recordBox').filter({hasText:/ready voucher/i}).first().getByRole('button').click();
      const dialog=page.getByRole('dialog');
      await expect(dialog).toContainText(/Coupon code: HC-[A-Z0-9]{4,}/);
-     await expect(dialog.getByRole('link')).toHaveAttribute('href','/dashboard');
+     await expect(dialog.getByRole('link')).toHaveAttribute('href','/');
      await dialog.getByLabel('Close dialog').click();
     }
     if(name==='Vouchers'){

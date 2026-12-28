@@ -47,7 +47,7 @@ export function paymentRouter(pool:Pool){
       JOIN users u ON u.id=m.user_id AND u.role='partner' WHERE i.batch_id=?`,[id]);
     for(const recipient of recipients){
      await enqueueMessage(db,`statement:${id}:${recipient.id}`,'email',{to:recipient.email,template:'payout_statement',
-      url:`${process.env.APP_URL??'http://127.0.0.1:3001'}/dashboard`});
+      url:`${process.env.APP_URL??'http://127.0.0.1:3001'}/partner`});
     }
     await audit(db,actor,'payout.record_test_payment',id,{reason:body.reason,transferDate:body.transferDate});
    });

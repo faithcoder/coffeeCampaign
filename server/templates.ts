@@ -7,7 +7,7 @@ import {rows,transaction,HttpError,type Database} from './sql.js';
 
 type Channel='email'|'sms';
 type Fields=Record<string,string>;
-const example={code:'000000',name:'Demo Customer',phone:'01700000000',posCode:'HC-7K4M',amount:'400.00',url:'https://example.test/dashboard'};
+const example={code:'000000',name:'Demo Customer',phone:'01700000000',posCode:'HC-7K4M',amount:'400.00',url:'https://example.test/'};
 const definitions=[
  {name:'email_login',label:'Email sign-in',channel:'email',body:'Your verification code is {code}. It expires in five minutes.'},
  {name:'sms_login',label:'SMS sign-in',channel:'sms',body:'Your Hosting.com OTP is {code}'},

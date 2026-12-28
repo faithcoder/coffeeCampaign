@@ -8,6 +8,11 @@ test('Foundation exposes health but keeps unfinished APIs unavailable',async()=>
   await new Promise<void>(resolve=>server.once('listening',resolve));
   try{
     const url=`http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    for(const query of ['','?receipt=abc']){
+      const redirect=await fetch(url+'/dashboard'+query,{redirect:'manual'});
+      assert.equal(redirect.status,302);
+      assert.equal(redirect.headers.get('location'),'/'+query);
+    }
     const health=await fetch(url+'/api/health');assert.equal(health.status,200);assert.equal((await health.json()).mode,'test');
     const integration=await fetch(url+'/api/integrations/upmind/vouchers',{method:'POST'});assert.equal(integration.status,503);assert.equal((await integration.json()).error,'not_configured');
     assert.equal(app.get('trust proxy'),false);

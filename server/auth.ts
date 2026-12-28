@@ -15,8 +15,8 @@ export type Identity={id:string;role:string;name:string;email:string;csrf:string
 // Invoice data alone cannot grant access. Only a unique, staff-issued
 // customer record can bootstrap phone sign-in. Never replace a verified phone.
 async function phoneAccount(db:import('./sql.js').Database,phone:string){
- const [verified]=await rows(db,"SELECT u.id FROM contacts c JOIN users u ON u.id=c.user_id WHERE c.kind='phone' AND c.value=? AND u.role<>'admin'",[phone]);
- if(verified)return {id:verified.id,verified:true};
+ const [verified]=await rows(db,"SELECT u.id,u.role FROM contacts c JOIN users u ON u.id=c.user_id WHERE c.kind='phone' AND c.value=? AND u.role<>'admin'",[phone]);
+ if(verified)return {id:verified.id,verified:true,role:verified.role};
  const matches=await rows(db,`SELECT DISTINCT u.id FROM invoice_requests i
   JOIN vouchers v ON v.request_id=i.id AND v.source='manual'
   JOIN users u ON u.id=v.user_id AND u.role='customer' AND u.email=i.email_key
@@ -28,7 +28,7 @@ async function phoneAccount(db:import('./sql.js').Database,phone:string){
  const other=await rows(db,`SELECT 1 FROM contacts WHERE user_id=? AND kind='phone'
   UNION ALL SELECT 1 FROM vouchers v JOIN invoice_requests i ON i.id=v.request_id
    WHERE v.user_id=? AND (v.source='upmind' OR (i.phone_unverified<>'' AND i.phone_unverified<>?)) LIMIT 1`,[id,id,phone]);
- return other.length?null:{id,verified:false};
+ return other.length?null:{id,verified:false,role:'customer'};
 }
 
 async function createSession(db:import('./sql.js').Database,req:Request,userId:string,channel:'email'|'phone'|'local_admin',otpOnly=false,superUser=false,staff=false){
@@ -71,7 +71,7 @@ export function authRouter(pool:Pool){
   sendSession(res,result);
  });
  router.post('/request',async(req,res)=>{
-  const input=z.object({email:z.string().max(254).optional(),contact:z.string().max(254).optional(),invitationToken:z.string().regex(/^[a-f0-9]{64}$/).optional()}).parse(req.body);
+  const input=z.object({portal:z.literal('partner').optional(),email:z.string().max(254).optional(),contact:z.string().max(254).optional(),invitationToken:z.string().regex(/^[a-f0-9]{64}$/).optional()}).parse(req.body);
   const raw=(input.contact??input.email??'').trim();const channel=raw.includes('@')?'email':'phone';
   const contact=channel==='email'?z.email().max(254).parse(raw).toLowerCase():normalizePhone(raw);
   await limit(pool,`otp:ip:${res.locals.ip}`,10,600);await limit(pool,`otp:contact:${contact}`,1,60);
@@ -85,10 +85,10 @@ export function authRouter(pool:Pool){
    }else if(!input.invitationToken){
     if(channel==='phone'){
      const account=await phoneAccount(db,contact);
-     if(account){allowed=true;scope=id+':'+account.id+':'+account.verified}
+     if(account&&(!input.portal||account.role==='partner')){allowed=true;scope=id+':'+account.id+':'+account.verified}
     }else{
-     const users=await rows(db,"SELECT u.id FROM users u WHERE email=? AND (role<>'admin' OR ?=1 OR EXISTS(SELECT 1 FROM admin_mfa WHERE user_id=u.id))",[contact,Number(testAdminOtpOnly(contact))]);
-     allowed=users.length>0&&contact!==owner;
+     const users=await rows(db,"SELECT u.id,u.role FROM users u WHERE email=? AND (role<>'admin' OR ?=1 OR EXISTS(SELECT 1 FROM admin_mfa WHERE user_id=u.id))",[contact,Number(testAdminOtpOnly(contact))]);
+     allowed=users.length>0&&contact!==owner&&(!input.portal||users[0].role==='partner');
     }
    }
    if(allowed){await db.execute('INSERT INTO otp_challenges (id,email,digest,expires_at,channel,invitation_id) VALUES (?,?,?,DATE_ADD(UTC_TIMESTAMP(3),INTERVAL 5 MINUTE),?,?)',[id,contact,otpHash(scope,code),channel,invitationId]);await enqueueMessage(db,`otp:${id}`,channel==='email'?'email':'sms',{to:contact,template:'login_otp',code});}

@@ -59,7 +59,7 @@ export async function commitRedemption(pool:Pool,actor:{id:string;role:string},i
   if(voucher.source==='upmind')await enqueue(db,`redemption:${id}`,'upmind',{event:'voucher.redeemed',invoiceNumber:invoice.invoice_number,validatedCode:signInvoice(invoice.invoice_number,invoice.signed_email,process.env.TEST_SIGNING_SECRET!),voucher:{offer:voucher.offer},redemption:{reference,redeemedAt:new Date().toISOString(),cafe:partner.name,branch:outlet.name,branchCode:outlet.code,currency:'BDT',billAmount:(totals.bill/100).toFixed(2),discountAmount:(totals.partnerPayable/100).toFixed(2),customerPaid:(totals.customerPays/100).toFixed(2)}});
   const [owner]=await rows(db,'SELECT email FROM users WHERE id=?',[intent.user_id]);
   await enqueueMessage(db,`success:${id}`,'email',{to:owner.email,template:'redemption_success',amount:(totals.partnerPayable/100).toFixed(2),
-   url:`${process.env.APP_URL??'http://127.0.0.1:3001'}/dashboard?receipt=${id}`});
+   url:`${process.env.APP_URL??'http://127.0.0.1:3001'}/?receipt=${id}`});
   await audit(db,actor.id,'voucher.redeemed',id,{intentId});
   return {...(await rows(db,'SELECT * FROM redemptions WHERE id=?',[id]))[0],pos_code:posCode(voucher.pos_number)};
  });
