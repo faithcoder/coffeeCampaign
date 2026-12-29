@@ -40,10 +40,18 @@ final class Access
 
     public static function audit(?string $user, string $action, string $entity, array $detail = []): void
     {
+        $request = app()->bound('request') ? request() : null;
+        $operator = $user !== null && $request?->attributes->get('dashboard_actor') === $user;
+        if ($operator) {
+            $detail['actorRole'] = $request->attributes->get('dashboard_role');
+        }
         DB::table('audit_events')->insert([
             'id' => Str::uuid()->toString(), 'actor_id' => $user, 'action' => $action,
             'entity_id' => $entity, 'detail' => json_encode((object)$detail, JSON_THROW_ON_ERROR),
         ]);
+        if ($operator) {
+            DB::afterCommit(fn () => $request->attributes->set('dashboard_audited', true));
+        }
     }
 
     public static function otpOnly(string $email): bool

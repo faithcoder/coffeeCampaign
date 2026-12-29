@@ -52,6 +52,21 @@ final class CampaignAccess
             Access::limit('voucher-admin:'.$actor->id, 60, 3600);
         }
         $request->setUserResolver(fn () => $actor);
-        return $next($request);
+        if (!in_array($actor->role, ['admin', 'partner'], true)) {
+            return $next($request);
+        }
+        $request->attributes->set('dashboard_actor', $actor->id);
+        $request->attributes->set('dashboard_role', $actor->superUser ? 'super_admin' : $actor->role);
+        $response = $next($request);
+        $route = $request->route();
+        // Use route metadata only. Never record credentials, request bodies or query strings.
+        if ((!$request->isMethodSafe() || $route->getActionMethod() === 'export')
+            && $response->isSuccessful() && !$request->attributes->get('dashboard_audited')) {
+            $controller = str_replace('Controller', '', class_basename($route->getControllerClass()));
+            $action = \Illuminate\Support\Str::snake($controller).'.'.$route->getActionMethod();
+            $target = $route->parameter('id') ?? $actor->id;
+            Access::audit($actor->id, $action, (string) $target);
+        }
+        return $response;
     }
 }

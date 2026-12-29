@@ -41,8 +41,8 @@ final class Catalog
             ],
             'audit' => [
                 DB::table('audit_events as a')->leftJoin('users as u', 'u.id', '=', 'a.actor_id')
-                    ->select('a.id', 'a.action', 'a.entity_id', 'a.created_at', 'a.detail', 'u.name as actor'),
-                ['actor', 'action', 'entity_id'], null,
+                    ->select('a.id', 'a.action', 'a.entity_id', 'a.created_at', 'a.detail', 'a.actor_id', 'u.name as actor', 'u.email as actor_email', 'u.role as actor_role'),
+                ['actor', 'actor_id', 'actor_email', 'actor_role', 'action', 'entity_id'], null,
             ],
             'redemptions' => [
                 DB::table('redemptions')->select('id', 'reference', 'bill_poisha', 'discount_poisha', 'created_at'),

@@ -27,6 +27,9 @@ export function CampaignEditor({
   campaignId: string | null;
   onSaved: (id: string) => void;
 }) {
+  const [image, setImage] = useState<File>();
+  const [pickerKey, setPickerKey] = useState(0);
+  const [uploadError, setUploadError] = useState('');
   const [form, setForm] = useState(initial),
     [outlets, setOutlets] = useState<import('./AdminShared').OutletSummary[]>([]),
     [error, setError] = useState(''),
@@ -73,7 +76,18 @@ export function CampaignEditor({
       alive = false;
     };
   }, [campaignId]);
+  async function upload(id: string, revision: number) {
+    if (!image) return revision;
+    const body = new FormData();
+    body.set('banner', image);
+    body.set('revision', String(revision));
+    const result = await api(`/admin/campaigns/${id}/banner`, body);
+    setImage(undefined);
+    setPickerKey((k) => k + 1);
+    return result.revision;
+  }
   async function save() {
+    setUploadError('');
     if (busy || loading) return;
     setBusy(true);
     setError('');
@@ -98,8 +112,14 @@ export function CampaignEditor({
         outletIds: form.outletIds,
         revision: form.revision,
       });
-      setForm((f) => ({ ...f, revision: data.revision }));
-      setStatus('Campaign saved. Previously issued vouchers retain their original terms and value.');
+      let revision = data.revision;
+      try {
+        revision = await upload(data.id, data.revision);
+        setStatus('Campaign saved. Previously issued vouchers retain their original terms and value.');
+      } catch (err) {
+        setUploadError(`Campaign saved, but the featured image failed to upload. ${(err as Error).message}`);
+      }
+      setForm((f) => ({ ...f, revision }));
       onSaved(data.id);
     } catch (e) {
       setError((e as Error).message);
@@ -114,10 +134,50 @@ export function CampaignEditor({
         Dates use Bangladesh time. Automatic vouchers require a signed payment above the USD amount below.
         Equal amounts do not qualify.
       </p>
+      {!loading && (
+        <div className="campaignActions">
+          <PhotoPicker key={pickerKey} label="Featured image" disabled={busy} onPick={setImage} />
+          {campaignId && (
+            <button
+              type="button"
+              className="quiet"
+              disabled={busy || !image || !form.revision}
+              onClick={async () => {
+                if (!form.revision) return;
+                setBusy(true);
+                setError('');
+                setUploadError('');
+                setStatus('');
+                try {
+                  const revision = await upload(campaignId, form.revision);
+                  setForm((f) => ({ ...f, revision }));
+                  setStatus('Featured image uploaded.');
+                } catch (err) {
+                  setUploadError((err as Error).message);
+                } finally {
+                  setBusy(false);
+                }
+              }}
+            >
+              Upload featured image
+            </button>
+          )}
+          <button form="campaign-settings" type="submit" disabled={busy || !form.outletIds.length}>
+            Save campaign
+          </button>
+        </div>
+      )}
+      {(error || uploadError) && (
+        <p className="error" role="alert">
+          {error || uploadError}
+        </p>
+      )}
+      <p role="status">{status}</p>
       {loading ? (
         <p role="status">Loading campaign…</p>
       ) : (
         <form
+          id="campaign-settings"
           onSubmit={(e) => {
             e.preventDefault();
             void save();
@@ -263,41 +323,8 @@ export function CampaignEditor({
               </label>
             ))}
           </fieldset>
-          <button disabled={busy || !form.outletIds.length}>Save campaign</button>
         </form>
       )}
-      {campaignId && !loading && (
-        <form
-          onSubmit={async (e) => {
-            e.preventDefault();
-            const el = e.currentTarget,
-              body = new FormData(el);
-            body.set('revision', String(form.revision));
-            setBusy(true);
-            setError('');
-            setStatus('');
-            try {
-              const result = await api(`/admin/campaigns/${campaignId}/banner`, body);
-              setForm({ ...form, revision: result.revision });
-              el.reset();
-              setStatus('Banner saved.');
-            } catch (err) {
-              setError((err as Error).message);
-            } finally {
-              setBusy(false);
-            }
-          }}
-        >
-          <PhotoPicker label="Featured image" name="banner" />
-          <button disabled={busy}>Upload banner</button>
-        </form>
-      )}
-      {error && (
-        <p className="error" role="alert">
-          {error}
-        </p>
-      )}
-      <p role="status">{status}</p>
     </div>
   );
 }

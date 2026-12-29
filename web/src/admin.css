@@ -531,3 +531,7 @@ body:has(.console dialog[open]){overflow:hidden}
 .console .reviewPicker [aria-selected=true]{font-weight:650}
 @media(min-width:1121px){.console .reviewFields{grid-template-columns:repeat(12,minmax(0,1fr))}.console .reviewPicker:nth-child(-n+3){grid-column:span 4}.console .reviewPicker:nth-child(n+4),.console .reviewFields>label{grid-column:span 3}}
 @media(max-width:580px){.console .reviewPicker:nth-child(-n+3){grid-column:1/-1}}
+.console .campaignActions{display:flex;align-items:center;flex-wrap:wrap;gap:12px;max-width:740px;margin:16px 0}
+.console .campaignActions .photoPicker{flex:1 1 280px;min-width:0;overflow-wrap:anywhere;margin:0}
+.console .campaignActions button{margin:0}
+@media(max-width:580px){.console .campaignActions>*{width:100%}}

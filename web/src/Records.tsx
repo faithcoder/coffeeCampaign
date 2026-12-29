@@ -82,7 +82,21 @@ function cells(page: string, r: Row) {
         <Status value={r.state} />,
       ];
     default:
-      return [clean(r.action), r.actor || 'System', date(r.created_at, true), r.entity_id.slice(0, 8)];
+      return [
+        clean(r.action),
+        r.actor_id ? (
+          <>
+            <strong>{r.actor || r.actor_email || r.actor_id}</strong>
+            <small>
+              {clean(r.detail?.actorRole || r.actor_role || 'user')} · {r.actor_email || r.actor_id}
+            </small>
+          </>
+        ) : (
+          'System'
+        ),
+        date(r.created_at, true),
+        r.entity_id.slice(0, 8),
+      ];
   }
 }
 function CustomerHistory({ id, api }: { id: string; api: Api }) {
@@ -377,10 +391,8 @@ export function Records({
             <Facts
               items={[
                 ['Campaign', r.campaign],
-                ['Upmind ID', r.upmind_customer_id ?? '—'],
                 ['Offer', r.offer],
                 ['Issued', date(r.created_at, true)],
-                ['Terms', r.terms],
               ]}
             />
             <a href={`#customers/${r.user_id}`}>View customer</a> ·{' '}
@@ -393,7 +405,6 @@ export function Records({
             )}
             {r.state === 'available' && (
               <>
-                {why}
                 <h4>Send the existing voucher</h4>
                 <p>
                   Email goes to the invoice address. SMS uses a verified phone or an eligible invoice phone.
@@ -402,12 +413,12 @@ export function Records({
                 {['email', 'sms'].map((channel) => (
                   <button
                     key={channel}
-                    disabled={!valid}
+                    disabled={busy}
                     onClick={() => {
                       if (window.confirm(`Send the existing voucher by ${channel.toUpperCase()}?`))
                         void act(`vouchers/${r.id}/resend`, {
                           channel,
-                          reason,
+                          reason: `Dashboard resend by ${channel}`,
                           requestId: crypto.randomUUID(),
                         });
                     }}
@@ -421,8 +432,14 @@ export function Records({
                   <button
                     className="quiet"
                     key={action}
-                    disabled={!valid}
-                    onClick={() => act(`vouchers/${r.id}/action`, { action, reason })}
+                    disabled={busy}
+                    onClick={() => {
+                      if (window.confirm(`${clean(action)} voucher ${r.code}? This permanently disables it.`))
+                        void act(`vouchers/${r.id}/action`, {
+                          action,
+                          reason: `Dashboard action: ${action}`,
+                        });
+                    }}
                   >
                     {clean(action)} voucher
                   </button>
@@ -608,13 +625,16 @@ export function Records({
       case 'Audit':
         return (
           <>
+            {r.actor_id && <Facts items={[['Account ID', r.actor_id]]} />}
             <p>Record · {r.entity_id}</p>
-            {Object.entries(r.detail ?? {}).map(([key, v]) => (
-              <p key={key}>
-                <strong>{clean(key)} </strong>
-                {typeof v === 'object' ? JSON.stringify(v) : String(v)}
-              </p>
-            ))}
+            {Object.entries(r.detail ?? {})
+              .filter(([key]) => key !== 'actorRole')
+              .map(([key, v]) => (
+                <p key={key}>
+                  <strong>{clean(key)} </strong>
+                  {typeof v === 'object' ? JSON.stringify(v) : String(v)}
+                </p>
+              ))}
           </>
         );
       default:
