@@ -162,9 +162,6 @@ export function CampaignEditor({
               Upload featured image
             </button>
           )}
-          <button form="campaign-settings" type="submit" disabled={busy || !form.outletIds.length}>
-            Save campaign
-          </button>
         </div>
       )}
       {(error || uploadError) && (
@@ -177,7 +174,6 @@ export function CampaignEditor({
         <p role="status">Loading campaign…</p>
       ) : (
         <form
-          id="campaign-settings"
           onSubmit={(e) => {
             e.preventDefault();
             void save();
@@ -323,6 +319,9 @@ export function CampaignEditor({
               </label>
             ))}
           </fieldset>
+          <button type="submit" disabled={busy || !form.outletIds.length}>
+            Save campaign
+          </button>
         </form>
       )}
     </div>
