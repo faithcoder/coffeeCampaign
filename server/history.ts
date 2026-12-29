@@ -26,7 +26,7 @@ const filters = z.object({
   minBill: amount,
   maxBill: amount,
   page: z.coerce.number().int().min(1).max(100000).default(1),
-  search: z.string().trim().max(120).optional(),
+  search: z.string().trim().max(254).optional(),
   from: z.iso.date().optional(),
   to: z.iso.date().optional(),
   billBand: z.enum(['all', 'below500', 'equal500', 'above500']).default('all'),
@@ -63,6 +63,9 @@ function query(actor: { id: string; role: string }, raw: unknown) {
         'CONVERT(ir.invoice_number USING utf8mb4)',
         'o.name',
         'p.name',
+        ...(actor.role === 'partner'
+          ? ['ir.customer_name', 'ir.email_key', 'ir.phone_unverified', 'c.name']
+          : []),
         ...(admin
           ? ['customer.name', 'customer.email', 'v.code', 'ir.phone_unverified', 'contact.value']
           : []),
@@ -137,7 +140,9 @@ function query(actor: { id: string; role: string }, raw: unknown) {
       ? `,customer.name AS customer_name,customer.email AS customer_email,v.code AS voucher_code,
  COALESCE(contact.value,ir.phone_unverified) AS customer_phone,contact.id IS NOT NULL AS verified_phone,
  (SELECT rc.id FROM receipts rc WHERE rc.redemption_id=r.id ORDER BY rc.created_at DESC,rc.id DESC LIMIT 1) receipt_id`
-      : ''
+      : actor.role === 'partner'
+        ? ",ir.customer_name,ir.email_key AS customer_email,NULLIF(ir.phone_unverified,'') AS customer_phone"
+        : ''
   }`;
   const totals = `SUM(v.face_poisha) AS face,SUM(r.bill_poisha) AS bill,SUM(r.discount_poisha) AS discount,
   SUM(r.due_poisha) AS due,SUM(r.forfeited_poisha) AS forfeited${

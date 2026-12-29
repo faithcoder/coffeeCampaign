@@ -24,7 +24,7 @@ final class StatementController
         return $request->validate([
             'page' => 'sometimes|integer|between:1,100000', 'size' => 'sometimes|in:10,20,50',
             'sort' => 'sometimes|in:date,bill,discount,partner', 'direction' => 'sometimes|in:asc,desc',
-            'search' => 'nullable|string|max:120', 'partner' => 'nullable|string|max:120',
+            'search' => 'nullable|string|max:254', 'partner' => 'nullable|string|max:120',
             'branch' => 'nullable|string|max:120', 'campaign' => 'nullable|string|max:120',
             'from' => 'sometimes|date_format:Y-m-d', 'to' => 'sometimes|date_format:Y-m-d',
             'minBill' => $amount, 'maxBill' => $amount, 'billBand' => 'sometimes|in:all,below500,equal500,above500',

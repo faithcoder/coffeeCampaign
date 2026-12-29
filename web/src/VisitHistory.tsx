@@ -3,18 +3,10 @@ import { Modal, Facts } from './AdminTable';
 import { ReceiptPanel } from './ReceiptPanel';
 import type { Visit } from './Redemptions';
 import type { Api } from './AdminShared';
-const blank = {
-  partner: '',
-  branch: '',
-  campaign: '',
-  minBill: '',
-  maxBill: '',
-  search: '',
-  from: '',
-  to: '',
-  billBand: 'all',
-  receipt: 'all',
-  payout: 'all',
+const blank = { search: '', date: '', status: '' };
+const statuses = {
+  receipt: ['missing', 'submitted', 'approved', 'disputed', 'rejected', 'resubmission_required'],
+  payout: ['unallocated', 'reserved', 'approved', 'paid'],
 };
 export function VisitHistory({
   csrf,
@@ -43,7 +35,23 @@ export function VisitHistory({
   const [selected, select] = useState<Visit>();
   const [uploading, setUploading] = useState(false);
   const [revision, reload] = useState(0);
-  const [filters, setFilters] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      const params = new URLSearchParams();
+      if (form.search.trim()) params.set('search', form.search.trim());
+      if (form.date) {
+        params.set('from', form.date);
+        params.set('to', form.date);
+      }
+      if (form.status) {
+        const [field, value] = form.status.split(':');
+        params.set(field, value);
+      }
+      setQuery(params.toString());
+      setPage(1);
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [form]);
   useEffect(() => {
     let alive = true;
     setLoading(true);
@@ -66,7 +74,7 @@ export function VisitHistory({
     };
   }, [query, page, api, revision]);
   const money = (value: unknown) =>
-    new Intl.NumberFormat('en-BD', { style: 'currency', currency: 'BDT' }).format(Number(value) / 100);
+    new Intl.NumberFormat('en-BD', { style: 'currency', currency: 'BDT' }).format(Number(value ?? 0) / 100);
   if (role === 'customer')
     return (
       <section className="customerHistory">
@@ -120,170 +128,103 @@ export function VisitHistory({
           Export filtered CSV
         </a>
       </div>
-      <details open={filters} onToggle={(e) => setFilters(e.currentTarget.open)}>
-        <summary>Filter history</summary>
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            const params = new URLSearchParams();
-            for (const [key, value] of Object.entries(form)) if (value) params.set(key, value);
-            setFilters(false);
-            setQuery(params.toString());
-            setPage(1);
-          }}
-        >
-          <label>
-            Search invoice, reference or branch
-            <input value={form.search} onChange={(e) => setForm({ ...form, search: e.target.value })} />
-          </label>
-          <label>
-            Partner name
-            <input value={form.partner} onChange={(e) => setForm({ ...form, partner: e.target.value })} />
-          </label>
-          <label>
-            Branch name contains
-            <input value={form.branch} onChange={(e) => setForm({ ...form, branch: e.target.value })} />
-          </label>
-          <label>
-            Campaign name contains
-            <input value={form.campaign} onChange={(e) => setForm({ ...form, campaign: e.target.value })} />
-          </label>
-          <div className="coordinateFields">
-            <label>
-              Minimum bill (BDT)
-              <input
-                inputMode="decimal"
-                value={form.minBill}
-                onChange={(e) => setForm({ ...form, minBill: e.target.value })}
-              />
-            </label>
-            <label>
-              Maximum bill (BDT)
-              <input
-                inputMode="decimal"
-                value={form.maxBill}
-                onChange={(e) => setForm({ ...form, maxBill: e.target.value })}
-              />
-            </label>
-          </div>
-          <div className="coordinateFields">
-            <label>
-              From date (Bangladesh)
-              <input
-                type="date"
-                value={form.from}
-                onChange={(e) => setForm({ ...form, from: e.target.value })}
-              />
-            </label>
-            <label>
-              Through date (Bangladesh)
-              <input type="date" value={form.to} onChange={(e) => setForm({ ...form, to: e.target.value })} />
-            </label>
-          </div>
-          <label>
-            Bill amount
-            <select value={form.billBand} onChange={(e) => setForm({ ...form, billBand: e.target.value })}>
-              <option value="all">All bills</option>
-              <option value="below500">Below ৳500</option>
-              <option value="equal500">Exactly ৳500</option>
-              <option value="above500">Above ৳500</option>
-            </select>
-          </label>
-          <label>
-            Receipt status
-            <select value={form.receipt} onChange={(e) => setForm({ ...form, receipt: e.target.value })}>
-              {[
-                'all',
-                'missing',
-                'submitted',
-                'approved',
-                'disputed',
-                'rejected',
-                'resubmission_required',
-              ].map((v) => (
-                <option key={v}>{v}</option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Payout status
-            <select value={form.payout} onChange={(e) => setForm({ ...form, payout: e.target.value })}>
-              {['all', 'unallocated', 'reserved', 'approved', 'paid'].map((v) => (
-                <option key={v}>{v}</option>
-              ))}
-            </select>
-          </label>
-          <button disabled={loading}>Apply history filters</button>
-          <button
-            className="quiet"
-            type="button"
-            onClick={() => {
-              setForm(blank);
-              setQuery('');
-              setPage(1);
-            }}
+      {t && (
+        <div className="statementSummary">
+          <dl className="statementTotals">
+            {Object.entries({
+              'Outstanding incl. holds': Number(t.payable) + Number(t.adjustment) - Number(t.paid),
+              Payable: t.payable,
+              'Held for receipts': t.held,
+              Paid: t.paid,
+            }).map(([label, value]) => (
+              <div key={label}>
+                <dt>{label}</dt>
+                <dd>{money(value)}</dd>
+              </div>
+            ))}
+          </dl>
+          <dl className="statementBreakdown">
+            {Object.entries({
+              bill: 'Bills',
+              discount: 'Discount',
+              due: 'Customer paid',
+              face: 'Voucher value',
+              forfeited: 'Forfeited',
+              adjustment: 'Adjustments',
+            }).map(([key, label]) => (
+              <div key={key}>
+                <dt>{label}</dt>
+                <dd>{money(t[key])}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      )}
+      <div className="statementFilters">
+        <label>
+          Search statements
+          <input
+            type="search"
+            maxLength={254}
+            placeholder="Name, email, phone, voucher, invoice, branch…"
+            value={form.search}
+            onChange={(e) => setForm({ ...form, search: e.target.value })}
+          />
+        </label>
+        <label>
+          Date (Dhaka)
+          <input type="date" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} />
+        </label>
+        <label>
+          Status
+          <select
+            aria-label="Statement status"
+            value={form.status}
+            onChange={(e) => setForm({ ...form, status: e.target.value })}
           >
+            <option value="">All statuses</option>
+            {Object.entries(statuses).map(([field, values]) => (
+              <optgroup key={field} label={field === 'receipt' ? 'Receipt' : 'Payout'}>
+                {values.map((v) => (
+                  <option value={`${field}:${v}`} key={v}>
+                    {field === 'receipt' ? 'Receipt' : 'Payout'} · {v.replaceAll('_', ' ')}
+                  </option>
+                ))}
+              </optgroup>
+            ))}
+          </select>
+        </label>
+      </div>
+      <div className="statementCount" aria-live="polite">
+        <span>
+          {loading ? 'Updating…' : error ? '' : `${data.total} matching visit${data.total === 1 ? '' : 's'}.`}
+        </span>
+        {(form.search || form.date || form.status) && (
+          <button type="button" onClick={() => setForm(blank)}>
             Clear filters
           </button>
-        </form>
-      </details>
+        )}
+      </div>
       {error && (
         <p className="error" role="alert">
           {error}
         </p>
       )}
-      {loading ? (
-        <p role="status">Loading history…</p>
-      ) : (
+      {!error && (!loading || data.items.length > 0) && (
         <>
-          <p>
-            {data.total} matching visit{data.total === 1 ? '' : 's'}.
-          </p>
-          {!!data.total && t && (
-            <>
-              <dl className="statementTotals">
-                <div>
-                  <dt>Payable</dt>
-                  <dd>{money(t.payable)}</dd>
-                </div>
-                <div>
-                  <dt>Held for receipts</dt>
-                  <dd>{money(t.held)}</dd>
-                </div>
-                <div>
-                  <dt>Paid</dt>
-                  <dd>{money(t.paid)}</dd>
-                </div>
-                <div>
-                  <dt>Outstanding incl. holds</dt>
-                  <dd>{money(Number(t.payable) + Number(t.adjustment) - Number(t.paid))}</dd>
-                </div>
-              </dl>
-              <details className="statementBreakdown">
-                <summary>Full totals</summary>
-                <Facts
-                  items={Object.entries({
-                    face: 'Voucher face value',
-                    bill: 'Bills',
-                    discount: 'Discount',
-                    forfeited: 'Forfeited',
-                    due: 'Customer paid',
-                    adjustment: 'Adjustments',
-                  }).map(([key, label]) => [label, money(t[key])])}
-                />
-              </details>
-            </>
-          )}
           {data.items.length ? (
             <table className="statementTable" aria-label="Partner redemptions">
               <thead>
                 <tr>
                   <th>Voucher / Date</th>
-                  <th className="wideCell">Branch</th>
-                  <th className="wideCell amount">Bill</th>
+                  <th>Customer name</th>
+                  <th>Email</th>
+                  <th>Phone number</th>
+                  <th>Branch</th>
+                  <th className="amount">Bill</th>
                   <th className="amount">Payable</th>
-                  <th className="wideCell">Receipt</th>
-                  <th className="wideCell">Payout</th>
+                  <th>Receipt</th>
+                  <th>Payout</th>
                   <th>Details</th>
                 </tr>
               </thead>
@@ -298,23 +239,28 @@ export function VisitHistory({
                           dateStyle: 'medium',
                         })}
                       </small>
-                      <small className="compactCell">{r.outlet_name}</small>
                     </td>
-                    <td className="wideCell">
+                    <td data-label="Customer">
+                      <strong>{r.customer_name || '—'}</strong>
+                    </td>
+                    <td data-label="Email">{r.customer_email || '—'}</td>
+                    <td data-label="Phone">{r.customer_phone || '—'}</td>
+                    <td data-label="Branch">
                       {r.outlet_name}
                       <small>{r.partner_name}</small>
                     </td>
-                    <td className="wideCell amount">{money(r.bill_poisha)}</td>
-                    <td className="amount">
-                      {money(r.payable_poisha)}
-                      <small className="compactCell">{r.payout_status}</small>
+                    <td data-label="Bill" className="amount">
+                      {money(r.bill_poisha)}
                     </td>
-                    <td className="wideCell">
+                    <td data-label="Payable" className="amount">
+                      {money(r.payable_poisha)}
+                    </td>
+                    <td data-label="Receipt">
                       <span className="statementStatus" data-status={r.receipt_status}>
                         {r.receipt_status.replaceAll('_', ' ')}
                       </span>
                     </td>
-                    <td className="wideCell">
+                    <td data-label="Payout">
                       <span className="statementStatus" data-status={r.payout_status}>
                         {r.payout_status}
                       </span>
@@ -374,6 +320,14 @@ export function VisitHistory({
               ['Invoice', selected.invoice_number],
               ['Campaign', selected.campaign_name],
               ['Reference', selected.reference],
+            ]}
+          />
+          <h3>Customer</h3>
+          <Facts
+            items={[
+              ['Name', selected.customer_name],
+              ['Email', selected.customer_email],
+              ['Invoice phone', selected.customer_phone || '—'],
             ]}
           />
           <h3>Bill breakdown</h3>

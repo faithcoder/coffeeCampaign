@@ -55,9 +55,6 @@
 .partnerHome .visitLog{padding:clamp(12px,3vw,28px);font-variant-numeric:tabular-nums;margin-top:22px}
 .statementHeading{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:16px}
 .statementHeading h2,.statementHeading .downloadLink{margin:0}
-.visitLog summary{cursor:pointer;font-weight:600;font-size:14px;padding:10px 0}
-.visitLog>details form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:end}
-.visitLog>details form>*{min-width:0;margin:0}
 .statementTotals{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;background:#eff6f2;border-radius:12px;padding:18px;margin:16px 0 6px}
 .statementTotals dt{color:#47665b;font-size:13px}
 .statementTotals dd{text-align:left;font-weight:700;font-size:clamp(15px,1.7vw,20px);margin:7px 0 0;overflow-wrap:anywhere}
@@ -70,7 +67,6 @@
 .statementTable button.quiet{margin:0;padding:9px 11px;font-size:13px}
 .statementTable tbody tr{cursor:pointer}
 .statementTable tbody tr:hover,.statementTable tbody tr:focus-within{background:#f4faf7}
-.statementTable .compactCell{display:none}
 .statementStatus{display:inline-block;font-size:12px;border-radius:6px;background:#f2f4f3;padding:5px 8px;text-transform:capitalize}
 .statementStatus:is([data-status=approved],[data-status=paid]){color:#075e43;background:#def6e9}
 .statementStatus:is([data-status=missing],[data-status=disputed],[data-status=rejected]){color:#87430a;background:#fff2df}
@@ -87,14 +83,3 @@
 .visitLog .factsList{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:10px 14px;font-size:14px}
 .visitLog .factsList dt{color:#547266}
 .visitLog .factsList dd{text-align:right;margin:0;font-weight:600;overflow-wrap:anywhere}
-@media(max-width:850px){
-.statementTable .wideCell{display:none}
-.statementTable .compactCell{display:block}
-.statementTable .amount small{text-transform:capitalize}
-.visitLog>details form .coordinateFields{grid-template-columns:minmax(0,1fr)}
-.statementTable{table-layout:fixed;font-size:13px}
-.statementTable th:last-child{width:66px}
-.statementTable th,.statementTable td{padding:12px 4px}
-.statementTotals{grid-template-columns:repeat(2,minmax(0,1fr));padding:12px}
-.visitLog>details form{grid-template-columns:minmax(0,1fr)}
-}

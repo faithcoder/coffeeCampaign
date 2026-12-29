@@ -26,6 +26,17 @@ final class Statements
         $search = [self::POS, 'r.reference', 'CONVERT(ir.invoice_number USING utf8mb4)', 'o.name', 'p.name'];
         if ($actor->role === 'partner') {
             $q->whereIn('r.outlet_id', $actor->outletIds());
+            array_push(
+                $search,
+                'ir.customer_name',
+                'ir.email_key',
+                'ir.phone_unverified',
+                'c.name',
+                "COALESCE(rc.status,'missing')",
+                "COALESCE(pb.state,'unallocated')",
+                'CAST(r.bill_poisha / 100 AS DECIMAL(15,2))',
+                'CAST(se.payable_poisha / 100 AS DECIMAL(15,2))'
+            );
         } elseif ($actor->role === 'admin') {
             $q->join('users as u', 'u.id', '=', 'r.user_id')
                 ->leftJoin('contacts as ct', 'ct.id', '=', DB::raw("(SELECT t.id FROM contacts t WHERE t.user_id=u.id
@@ -42,7 +53,11 @@ final class Statements
         if (preg_match('/^HC-…([a-f0-9]{8})$/iD', $term, $match)) {
             $q->whereRaw('RIGHT(r.reference,8)=?', [strtoupper($match[1])]);
         } elseif ($term !== '') {
-            $q->where(function ($group) use ($search, $term) {
+            $phone = $actor->role === 'partner' ? preg_replace('/[^0-9]/', '', $term) : '';
+            $q->where(function ($group) use ($search, $term, $phone) {
+                if (strlen($phone) >= 7 && preg_match('/^[+()0-9 -]+$/D', $term)) {
+                    $group->orWhereRaw("LOCATE(?, REGEXP_REPLACE(ir.phone_unverified,'[^0-9]',''))>0", [preg_replace('/^8801/', '01', $phone)]);
+                }
                 foreach ($search as $field) {
                     $group->orWhereRaw("LOCATE(LOWER(?),LOWER($field))>0", [$term]);
                 }
@@ -105,7 +120,9 @@ final class Statements
             $query->selectRaw("se.payable_poisha,COALESCE(adj.delta,0) AS adjustment_poisha,
                 IF(pb.state='paid',pi.amount_poisha,0) AS paid_poisha,proof.transfer_date");
         }
-        if ($actor->role !== 'partner') {
+        if ($actor->role === 'partner') {
+            $query->selectRaw("ir.customer_name, ir.email_key AS customer_email, NULLIF(ir.phone_unverified,'') AS customer_phone");
+        } else {
             $query->addSelect('v.code as voucher_code');
         }
         if ($actor->role === 'admin') {

@@ -290,9 +290,15 @@ try {
   ]);
   if (statement?.payload.template !== 'payout_statement' || statement.payload.to !== partnerEmail)
     throw new Error('Missing partner statement notification');
-  await page.getByText('Filter history').click();
-  await page.getByLabel('Search invoice, reference or branch').fill(visit.reference);
-  await page.getByRole('button', { name: 'Apply history filters' }).click();
+  const search = page.getByLabel('Search statements');
+  await search.fill(email);
+  await page.locator('.statementTable').getByText(email, { exact: true }).first().waitFor();
+  await page.getByLabel('Statement status').selectOption('payout:paid');
+  await search.fill(visit.reference);
+  await page.waitForResponse(
+    (response) =>
+      response.url().includes('/history?') && response.url().includes(encodeURIComponent(visit.reference)),
+  );
   await page.getByText('1 matching visit.', { exact: true }).waitFor();
   const table = page.getByRole('table', { name: 'Partner redemptions' });
   if ((await table.getByRole('row').count()) !== 2) throw new Error('Expected one filtered statement entry');

@@ -472,3 +472,11 @@ Added a compact dark green header, responsive navigation and an approval queue g
 The MariaDB restore drill and Chromium tests passed, including verified shop OTP, cashier review and two-session receipt matching. Checked queue screenshots at phone and desktop widths. Adjusted the narrowest bill layout after visual review.
 
 The follow-up Composer audit flagged nette/utils. Updated it from 4.1.6 to 4.1.7. The Composer audit and 92 PHP tests passed.
+
+### Partner statement and customer contact details
+
+Partners can see the name, email and phone recorded on each redeemed invoice at their assigned branches. Shared shop logins have the same branch scope. The phone is invoice data and may be unverified. Partner CSV exports still exclude customer contact details and the private voucher code.
+
+The statement shows all matching totals above a single search, Dhaka date and receipt or payout status selector. Search includes customer details, voucher POS code, invoice, reference, partner, branch and campaign. Laravel also matches formatted Bangladesh numbers, statuses, bills and payable amounts. The responsive table opens the statement and receipt dialog.
+
+Passed frontend quality checks, production build, 92 PHP tests, 32 unit tests, 18 database tests and the isolated MariaDB restore and Laravel browser drill. Covered cross-branch search isolation, contact visibility, filtered results, private CSV fields and statement widths from 320 to 1280 pixels.

@@ -179,7 +179,15 @@ try {
   ).json();
   assert.equal(statement.total, 2);
   assert.equal(statement.items[0].bill_poisha, 50000);
-  assert(!('customer_email' in statement.items[0]));
+  assert.equal(statement.items[0].customer_email, customer.email);
+  assert.equal(statement.items[0].customer_name, 'Campaign Fixture');
+  assert.match(statement.items[0].customer_phone.replace(/\D/g, ''), /01700000000$/);
+  assert(!('voucher_code' in statement.items[0]));
+  for (const term of [customer.email, 'Campaign Fixture', '+880 1700 000000']) {
+    const path = `/history?search=${encodeURIComponent(term)}`;
+    assert((await (await expectHttp(200, path, cashier)).json()).total > 0);
+    assert.equal((await (await expectHttp(200, path, outsider)).json()).total, 0);
+  }
   const visit = `/history/${redemptionIds[0]}/receipt-link`;
   await expectHttp(404, visit, outsider);
   assert(!('paid_poisha' in (await (await expectHttp(200, visit, customer)).json())));

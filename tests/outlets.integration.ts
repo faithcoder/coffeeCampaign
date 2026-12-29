@@ -292,8 +292,9 @@ test('Managed outlets enforce ownership, revision, PIN rotation, shop OTP, expir
       (await call(`/history?search=${adminPage.data.items[0].voucher_code}`, admin)).data.total,
       1,
     );
-    for (const key of ['customer_name', 'customer_email', 'customer_phone', 'voucher_code'])
-      assert.equal(partnerPage.data.items[0][key], undefined);
+    assert.equal(partnerPage.data.items[0].customer_name, 'Customer');
+    assert.equal(partnerPage.data.items[0].customer_email, customer.email);
+    assert.equal(partnerPage.data.items[0].voucher_code, undefined);
     assert.equal(partnerPage.data.items[0].receipt_id, undefined);
     const deep = `/history/${redemption.id}/receipt-link`;
     assert.equal((await call(deep, stranger)).status, 404);
