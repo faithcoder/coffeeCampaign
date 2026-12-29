@@ -11,6 +11,7 @@ use App\Services\Finance\Statements;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\DB;
 
 final class StatementController
 {
@@ -26,10 +27,21 @@ final class StatementController
             'sort' => 'sometimes|in:date,bill,discount,partner', 'direction' => 'sometimes|in:asc,desc',
             'search' => 'nullable|string|max:254', 'partner' => 'nullable|string|max:120',
             'branch' => 'nullable|string|max:120', 'campaign' => 'nullable|string|max:120',
+            'partnerId' => 'sometimes|uuid', 'branchId' => 'sometimes|uuid', 'campaignId' => 'sometimes|uuid',
             'from' => 'sometimes|date_format:Y-m-d', 'to' => 'sometimes|date_format:Y-m-d',
             'minBill' => $amount, 'maxBill' => $amount, 'billBand' => 'sometimes|in:all,below500,equal500,above500',
             'receipt' => 'sometimes|in:all,missing,submitted,approved,disputed,rejected,resubmission_required',
             'payout' => 'sometimes|in:all,unallocated,reserved,approved,paid',
+        ]);
+    }
+
+    public function options(): JsonResponse
+    {
+        // Archived entries remain selectable for historical reporting.
+        return response()->json([
+            'partners' => DB::table('partners')->orderBy('name')->get(['id', 'name']),
+            'branches' => DB::table('outlets')->orderBy('name')->get(['id', 'name', 'code', 'partner_id']),
+            'campaigns' => DB::table('campaigns')->orderBy('name')->get(['id', 'name']),
         ]);
     }
 

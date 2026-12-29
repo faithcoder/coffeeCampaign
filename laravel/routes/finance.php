@@ -25,6 +25,7 @@ Route::prefix('admin')->middleware(CampaignAccess::class.':admin,finance')->grou
     foreach (['receipts', 'payouts'] as $section) {
         Route::get('/list/'.$section, [CatalogController::class, 'index'])->defaults('section', $section);
     }
+    Route::get('/redemption-options', [StatementController::class, 'options']);
     Route::get('/reports', [StatementController::class, 'reports']);
     Route::get('/receipts/{id}/image', [ReceiptController::class, 'image'])->whereUuid('id');
     Route::post('/receipts/{id}/review', [ReceiptController::class, 'review'])->whereUuid('id');

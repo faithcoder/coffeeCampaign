@@ -124,11 +124,12 @@ try {
           await page.getByRole('button', { name: 'Bill', exact: true }).click();
           await expect(page.locator('th[aria-sort=ascending]')).toHaveText('Bill');
           await expect(page.getByLabel('Through date (Dhaka)')).toBeVisible();
-          await page.getByLabel('Minimum bill (BDT)').fill('400');
-          await page.getByLabel('Maximum bill (BDT)').fill('400');
-          await page.getByRole('button', { name: 'Apply filters' }).click();
-          await expect(page.locator('table[aria-busy=false] tbody tr').first()).toBeVisible();
-          await expect(page.locator('tbody tr').first().locator('td').nth(3)).toContainText('400');
+          await page.getByRole('combobox', { name: 'Receipt status' }).fill('miss');
+          await page.getByRole('option', { name: 'Missing' }).click();
+          await expect(page.getByRole('link', { name: 'Export CSV' })).toHaveAttribute(
+            'href',
+            /receipt=missing/,
+          );
           await page.getByRole('button', { name: 'Clear all' }).click();
           await page.setViewportSize({ width: 390, height: 844 });
           await expect(page.getByRole('button', { name: 'Summary', exact: true })).toBeEnabled();

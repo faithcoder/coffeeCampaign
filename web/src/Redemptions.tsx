@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import {
   ChartNoAxesColumn,
   Check,
@@ -8,23 +8,31 @@ import {
   Search,
   TicketCheck,
   Wallet,
-  X,
+  ChevronDown,
 } from 'lucide-react';
 import { AdminTable, Facts, Modal, Pager, type Column } from './AdminTable';
 import { type Api, date, initials, money, Status } from './AdminShared';
 import { Adjustment } from './Adjustment';
 
-const base = {
-  partner: '',
-  branch: '',
-  campaign: '',
-  minBill: '',
-  maxBill: '',
-  from: '',
-  to: '',
-  billBand: 'all',
+const base = { partnerId: '', branchId: '', campaignId: '', from: '', to: '', receipt: '', payout: '' };
+type Option = { id: string; name: string };
+type Directory = {
+  partners: Option[];
+  branches: (Option & { partner_id: string; code: string })[];
+  campaigns: Option[];
 };
-type Filters = typeof base;
+const receipts = [
+  { id: 'approved', name: 'Approved' },
+  { id: 'submitted', name: 'In review' },
+  { id: 'missing', name: 'Missing' },
+  { id: 'disputed', name: 'Disputed' },
+  { id: 'rejected', name: 'Rejected' },
+  { id: 'resubmission_required', name: 'Resubmission required' },
+];
+const payouts = ['Unallocated', 'Reserved', 'Approved', 'Paid'].map((name) => ({
+  id: name.toLowerCase(),
+  name,
+}));
 export type Visit = {
   id: string;
   reference: string;
@@ -68,73 +76,100 @@ const measures = [
   { key: 'discount', name: 'Voucher discount', icon: Wallet },
   { key: 'due', name: 'Customer paid', icon: ChartNoAxesColumn },
 ];
-function FilterForm({ value, apply }: { value: Filters; apply: (filters: Filters) => void }) {
-  const [draft, setDraft] = useState(value);
-  const invalid =
-    draft.from && draft.to && draft.from > draft.to
-      ? 'Choose an end date on or after the start date.'
-      : draft.minBill && draft.maxBill && Number(draft.minBill) > Number(draft.maxBill)
-        ? 'The maximum bill must cover the minimum.'
-        : '';
+
+function SearchFilter({
+  label,
+  placeholder,
+  options,
+  value,
+  select,
+}: {
+  label: string;
+  placeholder: string;
+  options: Option[];
+  value: string;
+  select: (id: string) => void;
+}) {
+  const id = useId();
+  const [term, setTerm] = useState<string | null>(null);
+  const [index, setIndex] = useState(0);
+  const open = term !== null;
+  const matches = options.filter((o) => o.name.toLowerCase().includes(term?.trim().toLowerCase() ?? ''));
+  const choices = term?.trim() ? matches : [{ id: '', name: placeholder }, ...options];
+  const active = Math.min(index, choices.length - 1);
+  useEffect(() => {
+    if (open) document.getElementById(`${id}-${active}`)?.scrollIntoView({ block: 'nearest' });
+  }, [open, active, id, term]);
+  function choose(option: Option) {
+    select(option.id);
+    setTerm(null);
+  }
   return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (!invalid) apply(draft);
-      }}
-    >
-      <div className="reviewFields">
-        {(['from', 'to', 'partner', 'branch', 'minBill', 'maxBill'] as const).map((key, i) => (
-          <label key={key}>
-            {
-              [
-                'From date (Dhaka)',
-                'Through date (Dhaka)',
-                'Partner',
-                'Branch',
-                'Minimum bill (BDT)',
-                'Maximum bill (BDT)',
-              ][i]
-            }
-            <input
-              type={i < 2 ? 'date' : 'text'}
-              maxLength={120}
-              {...(i >= 4 ? { inputMode: 'decimal', pattern: '[0-9]{1,9}([.][0-9]{1,2})?' } : {})}
-              value={draft[key]}
-              onChange={(e) => setDraft({ ...draft, [key]: e.target.value })}
-            />
-          </label>
-        ))}
-        <label>
-          Campaign
-          <input
-            maxLength={120}
-            value={draft.campaign}
-            onChange={(e) => setDraft({ ...draft, campaign: e.target.value })}
-          />
-        </label>
-        <label>
-          Bill amount
-          <select value={draft.billBand} onChange={(e) => setDraft({ ...draft, billBand: e.target.value })}>
-            <option value="all">All amounts</option>
-            <option value="below500">Below ৳500</option>
-            <option value="equal500">Exactly ৳500</option>
-            <option value="above500">Above ৳500</option>
-          </select>
-        </label>
-      </div>
-      {invalid && (
-        <p className="error" role="alert">
-          {invalid}
-        </p>
+    <div className="reviewPicker">
+      <label htmlFor={id}>{label}</label>
+      <input
+        id={id}
+        role="combobox"
+        aria-autocomplete="list"
+        aria-expanded={open}
+        aria-controls={`${id}-list`}
+        aria-activedescendant={open && active >= 0 ? `${id}-${active}` : undefined}
+        autoComplete="off"
+        placeholder={placeholder}
+        value={term ?? options.find((o) => o.id === value)?.name ?? ''}
+        onFocus={() => {
+          setTerm('');
+          setIndex(0);
+        }}
+        onClick={() => {
+          if (!open) {
+            setTerm('');
+            setIndex(0);
+          }
+        }}
+        onBlur={() => setTerm(null)}
+        onChange={(e) => {
+          setTerm(e.target.value);
+          setIndex(0);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') {
+            setTerm(null);
+          }
+          if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+            e.preventDefault();
+            if (!open) {
+              setTerm('');
+              setIndex(0);
+            } else
+              setIndex(Math.max(0, Math.min(choices.length - 1, active + (e.key === 'ArrowDown' ? 1 : -1))));
+          }
+          if (e.key === 'Enter' && open && choices[active]) {
+            e.preventDefault();
+            choose(choices[active]);
+          }
+        }}
+      />
+      <ChevronDown aria-hidden="true" />
+      {open && (
+        <div id={`${id}-list`} role="listbox" aria-label={label}>
+          {choices.map((option, i) => (
+            <div
+              key={option.id}
+              id={`${id}-${i}`}
+              role="option"
+              aria-selected={value === option.id}
+              data-active={i === active}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => choose(option)}
+            >
+              {option.name}
+            </div>
+          ))}
+          {!choices.length && <div role="status">No matches</div>}
+        </div>
       )}
-      <div className="reviewActions">
-        <button className="quiet" type="button" onClick={() => setDraft(base)}>
-          Reset fields
-        </button>
-        <button disabled={!!invalid}>Apply filters</button>
-      </div>
-    </form>
+    </div>
   );
 }
 export function RedemptionDetail({ r, api, refresh }: { r: Visit; api: Api; refresh: () => void }) {
@@ -238,8 +273,32 @@ export function RedemptionDetail({ r, api, refresh }: { r: Visit; api: Api; refr
 export function Redemptions({ api }: { api: Api }) {
   const [filters, setFilters] = useState(base),
     [search, setSearch] = useState(() => location.hash.match(/^#redemptions\/([0-9a-f-]{36})$/i)?.[1] ?? ''),
-    [receipt, setReceipt] = useState('all'),
-    [payout, setPayout] = useState('all');
+    [directory, setDirectory] = useState<Directory | null>(null),
+    [directoryError, setDirectoryError] = useState(false);
+  useEffect(() => {
+    let active = true;
+    api('/admin/redemption-options')
+      .then((d) => {
+        if (active) setDirectory(d);
+      })
+      .catch(() => {
+        if (active) setDirectoryError(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, [api]);
+  function update(change: Partial<typeof base>) {
+    setFilters((old) => ({ ...old, ...change }));
+    setPage(1);
+  }
+  const partners = new Map(directory?.partners.map((o) => [o.id, o.name]));
+  const branches = (directory?.branches ?? [])
+    .filter((o) => !filters.partnerId || filters.partnerId === o.partner_id)
+    .map((o) => ({
+      id: o.id,
+      name: [o.name, o.code, filters.partnerId ? '' : partners.get(o.partner_id)].filter(Boolean).join(' · '),
+    }));
   const [page, setPage] = useState(1),
     [size, setSize] = useState(10),
     [sort, setSort] = useState('date'),
@@ -249,12 +308,10 @@ export function Redemptions({ api }: { api: Api }) {
   const [data, setData] = useState<Results>({ items: [], total: 0, totals: {} }),
     [error, setError] = useState(''),
     [loading, setLoading] = useState(true);
-  const advanced = Object.entries(filters).filter(([key, v]) => v.trim() && v !== base[key as keyof Filters]);
+  const advanced = Object.entries(filters).filter(([, v]) => v);
   const params = new URLSearchParams({
     ...Object.fromEntries(advanced),
     search: search.trim(),
-    payout,
-    receipt,
     sort,
     direction: desc ? 'desc' : 'asc',
   });
@@ -298,8 +355,7 @@ export function Redemptions({ api }: { api: Api }) {
   const clear = () => {
     setFilters(base);
     setSearch('');
-    setReceipt('all');
-    setPayout('all');
+
     setPage(1);
   };
   return (
@@ -352,62 +408,84 @@ export function Redemptions({ api }: { api: Api }) {
               }}
             />
           </div>
-          <select
-            aria-label="Receipt status"
-            value={receipt}
-            onChange={(e) => {
-              setReceipt(e.target.value);
-              setPage(1);
-            }}
-          >
-            <option value="all">All receipts</option>
-            <option value="approved">Approved</option>
-            <option value="submitted">In review</option>
-            <option value="missing">Missing</option>
-            <option value="disputed">Disputed</option>
-            <option value="rejected">Rejected</option>
-            <option value="resubmission_required">Resubmission required</option>
-          </select>
-          <select
-            aria-label="Payout status"
-            value={payout}
-            onChange={(e) => {
-              setPayout(e.target.value);
-              setPage(1);
-            }}
-          >
-            <option value="all">All payouts</option>
-            <option value="unallocated">Unallocated</option>
-            <option value="reserved">Reserved</option>
-            <option value="approved">Approved</option>
-            <option value="paid">Paid</option>
-          </select>
+
+          <button className="quiet" disabled={!advanced.length && !search} onClick={clear}>
+            Clear all
+          </button>
         </div>
-        <FilterForm
-          key={JSON.stringify(filters)}
-          value={filters}
-          apply={(f) => {
-            setFilters(f);
-            setPage(1);
-          }}
-        />
-        {!!(advanced.length || search || receipt !== 'all' || payout !== 'all') && (
-          <div className="filterTags">
-            {advanced.map(([k, v]) => (
-              <button
-                key={k}
-                onClick={() => {
-                  setFilters({ ...filters, [k]: base[k as keyof Filters] });
-                  setPage(1);
-                }}
-              >
-                {k.replace(/([A-Z])/g, ' $1')} · {v}
-                <X />
-              </button>
-            ))}
-            <button onClick={clear}>Clear all</button>
-          </div>
+        {directoryError && (
+          <p role="alert" className="error">
+            Could not load filter options. Refresh to retry.
+          </p>
         )}
+        <div className="reviewFields">
+          <SearchFilter
+            label="Partner"
+            placeholder="All partners"
+            options={directory?.partners ?? []}
+            value={filters.partnerId}
+            select={(partnerId) =>
+              update({
+                partnerId,
+                branchId:
+                  !partnerId ||
+                  directory?.branches.some((o) => o.id === filters.branchId && o.partner_id === partnerId)
+                    ? filters.branchId
+                    : '',
+              })
+            }
+          />
+          <SearchFilter
+            label="Branch"
+            placeholder="All branches"
+            options={branches}
+            value={filters.branchId}
+            select={(branchId) => update({ branchId })}
+          />
+          <SearchFilter
+            label="Campaign"
+            placeholder="All campaigns"
+            options={directory?.campaigns ?? []}
+            value={filters.campaignId}
+            select={(campaignId) => update({ campaignId })}
+          />
+          <SearchFilter
+            label="Receipt status"
+            placeholder="All receipts"
+            options={receipts}
+            value={filters.receipt}
+            select={(receipt) => update({ receipt })}
+          />
+          <SearchFilter
+            label="Payout status"
+            placeholder="All payouts"
+            options={payouts}
+            value={filters.payout}
+            select={(payout) => update({ payout })}
+          />
+          <label>
+            From date (Dhaka)
+            <input
+              type="date"
+              value={filters.from}
+              max={filters.to || undefined}
+              onChange={(e) => {
+                if (e.target.validity.valid) update({ from: e.target.value });
+              }}
+            />
+          </label>
+          <label>
+            Through date (Dhaka)
+            <input
+              type="date"
+              value={filters.to}
+              min={filters.from || undefined}
+              onChange={(e) => {
+                if (e.target.validity.valid) update({ to: e.target.value });
+              }}
+            />
+          </label>
+        </div>
         {error && (
           <p className="error" role="alert">
             {error}

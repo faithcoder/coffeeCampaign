@@ -510,16 +510,24 @@ body:has(.console dialog[open]){overflow:hidden}
 .console .issueForm input[readonly]{background:#f5f8f6}
 
 .console .deliveryTools,.console .reviewFields{display:grid;align-items:end;gap:12px;grid-template-columns:minmax(0,1fr) 160px auto auto}
-.console .deliveryTools label,.console .reviewFields label,.console .deliveryTools button,.console .reviewActions button{margin:0;min-width:0}
+.console .deliveryTools label,.console .reviewFields label,.console .deliveryTools button{margin:0;min-width:0}
 .console .deliveryTools :is(input,select,button),.console .reviewFields :is(input,select){height:42px;min-width:0;width:100%;box-sizing:border-box}
-.console .reviewFields{grid-template-columns:repeat(4,minmax(0,1fr));padding:0 22px}
-.console .reviewActions{display:flex;justify-content:flex-end;gap:10px;padding:14px 22px;flex-wrap:wrap}
+.console .reviewFields{grid-template-columns:repeat(4,minmax(0,1fr));padding:0 22px 18px}
 @media(max-width:1120px){
  .console .deliveryTools,.console .reviewFields{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media(max-width:580px){
  .console .deliveryTools{grid-template-columns:minmax(0,1fr)}
- .console .reviewFields{padding:0 12px;gap:10px}
- .console .reviewActions{padding:12px}
+ .console .reviewFields{padding:0 12px 14px;gap:10px}
  .console .deliveryTools :is(input,select,button),.console .reviewFields :is(input,select){height:44px;padding-inline:6px}
 }
+.console .reviewPicker{position:relative}
+.console .reviewPicker label{display:block;margin-bottom:6px}
+.console .reviewPicker input{padding-right:28px;text-overflow:ellipsis}
+.console .reviewPicker>svg{position:absolute;right:9px;bottom:12px;pointer-events:none;color:var(--muted)}
+.console .reviewPicker [role=listbox]{position:absolute;top:calc(100% + 4px);z-index:5;width:100%;background:white;border:1px solid var(--border);border-radius:9px;box-shadow:0 8px 24px #12372920;max-height:210px;overflow:auto;overscroll-behavior:contain}
+.console .reviewPicker [role=listbox]>div{padding:11px 12px;font-size:13px;overflow-wrap:anywhere;cursor:pointer}
+.console .reviewPicker [role=option]:is(:hover,[data-active=true]){background:#e7f5ef;color:var(--primary)}
+.console .reviewPicker [aria-selected=true]{font-weight:650}
+@media(min-width:1121px){.console .reviewFields{grid-template-columns:repeat(12,minmax(0,1fr))}.console .reviewPicker:nth-child(-n+3){grid-column:span 4}.console .reviewPicker:nth-child(n+4),.console .reviewFields>label{grid-column:span 3}}
+@media(max-width:580px){.console .reviewPicker:nth-child(-n+3){grid-column:1/-1}}

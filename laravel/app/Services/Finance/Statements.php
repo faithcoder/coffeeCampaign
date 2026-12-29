@@ -63,6 +63,11 @@ final class Statements
                 }
             });
         }
+        foreach (['partnerId' => 'p.id', 'branchId' => 'o.id', 'campaignId' => 'c.id'] as $key => $column) {
+            if (isset($filters[$key])) {
+                $q->where($column, $filters[$key]);
+            }
+        }
         foreach (['partner' => 'p.name', 'branch' => 'o.name', 'campaign' => 'c.name'] as $key => $column) {
             if (isset($filters[$key])) {
                 $q->whereRaw("LOCATE(?,$column)>0", [$filters[$key]]);
