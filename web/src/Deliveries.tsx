@@ -145,12 +145,21 @@ function Delivery({ job, api, refresh }: { job: Job; api: Api; refresh: () => vo
 }
 
 export function Deliveries({ api }: { api: Api }) {
-  const [state, setState] = useState('all'),
+  const [search, setSearch] = useState(''),
+    [query, setQuery] = useState(''),
+    [state, setState] = useState('all'),
     [page, setPage] = useState(1),
     [revision, setRevision] = useState(0);
   const [data, setData] = useState<{ jobs: Job[]; more: boolean } | null>(null);
   const [open, setOpen] = useState<Job | null>(null);
   const [message, setMessage] = useState('');
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setQuery(search.trim());
+      setPage(1);
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [search]);
   useEffect(() => {
     let active = true,
       running = false;
@@ -158,7 +167,9 @@ export function Deliveries({ api }: { api: Api }) {
       if (running || document.hidden) return;
       running = true;
       try {
-        const result = await api(`/admin/deliveries?state=${state}&page=${page}`);
+        const result = await api(
+          `/admin/deliveries?state=${state}&page=${page}&q=${encodeURIComponent(query)}`,
+        );
         if (!active) return;
         setData(result);
         if (open) {
@@ -179,7 +190,7 @@ export function Deliveries({ api }: { api: Api }) {
       active = false;
       clearInterval(timer);
     };
-  }, [api, state, page, revision, open?.id]);
+  }, [api, state, page, query, revision, open?.id]);
   function refresh(message = '') {
     setMessage(message);
     setRevision((n) => n + 1);
@@ -190,39 +201,51 @@ export function Deliveries({ api }: { api: Api }) {
         Refreshes every 5 seconds. SMS submitted means BulkSMSBD accepted the message. Confirm test receipt
         after checking your phone. Callback delivery alone cannot confirm a refund restriction.
       </p>
-      <label>
-        Delivery status
-        <select
-          value={state}
-          onChange={(e) => {
-            setPage(1);
-            setState(e.target.value);
-            setMessage('');
+      <div className="deliveryTools">
+        <label>
+          Search deliveries
+          <input
+            type="search"
+            placeholder="Email, phone, subject, provider or ID"
+            maxLength={150}
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+        </label>
+        <label>
+          Delivery status
+          <select
+            value={state}
+            onChange={(e) => {
+              setPage(1);
+              setState(e.target.value);
+              setMessage('');
+            }}
+          >
+            {['all', 'failed', 'pending', 'leased', 'delivered'].map((value) => (
+              <option key={value} value={value}>
+                {value === 'delivered' ? 'Completed' : value}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button
+          onClick={async () => {
+            setMessage('Processing…');
+            try {
+              const result = await api('/admin/deliveries/process', {});
+              refresh(`Processed ${result.processed} due deliveries.`);
+            } catch (e) {
+              setMessage((e as Error).message);
+            }
           }}
         >
-          {['all', 'failed', 'pending', 'leased', 'delivered'].map((value) => (
-            <option key={value} value={value}>
-              {value === 'delivered' ? 'Completed' : value}
-            </option>
-          ))}
-        </select>
-      </label>
-      <button
-        onClick={async () => {
-          setMessage('Processing…');
-          try {
-            const result = await api('/admin/deliveries/process', {});
-            refresh(`Processed ${result.processed} due deliveries.`);
-          } catch (e) {
-            setMessage((e as Error).message);
-          }
-        }}
-      >
-        Process pending deliveries
-      </button>
-      <button className="quiet" onClick={() => refresh()}>
-        Refresh deliveries
-      </button>
+          Process pending deliveries
+        </button>
+        <button className="quiet" onClick={() => refresh()}>
+          Refresh deliveries
+        </button>
+      </div>
       <p role="status">
         {message || (!data ? 'Loading…' : !data.jobs.length ? 'No matching deliveries.' : '')}
       </p>

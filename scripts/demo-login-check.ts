@@ -123,7 +123,7 @@ try {
           await expect(page.locator('th[aria-sort=descending]')).toHaveText('Bill');
           await page.getByRole('button', { name: 'Bill', exact: true }).click();
           await expect(page.locator('th[aria-sort=ascending]')).toHaveText('Bill');
-          await page.getByRole('button', { name: 'Filters', exact: true }).click();
+          await expect(page.getByLabel('Through date (Dhaka)')).toBeVisible();
           await page.getByLabel('Minimum bill (BDT)').fill('400');
           await page.getByLabel('Maximum bill (BDT)').fill('400');
           await page.getByRole('button', { name: 'Apply filters' }).click();

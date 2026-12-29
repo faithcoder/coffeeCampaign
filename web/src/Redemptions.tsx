@@ -6,7 +6,6 @@ import {
   Download,
   ReceiptText,
   Search,
-  SlidersHorizontal,
   TicketCheck,
   Wallet,
   X,
@@ -84,7 +83,7 @@ function FilterForm({ value, apply }: { value: Filters; apply: (filters: Filters
         if (!invalid) apply(draft);
       }}
     >
-      <div className="coordinateFields">
+      <div className="reviewFields">
         {(['from', 'to', 'partner', 'branch', 'minBill', 'maxBill'] as const).map((key, i) => (
           <label key={key}>
             {
@@ -106,30 +105,30 @@ function FilterForm({ value, apply }: { value: Filters; apply: (filters: Filters
             />
           </label>
         ))}
+        <label>
+          Campaign
+          <input
+            maxLength={120}
+            value={draft.campaign}
+            onChange={(e) => setDraft({ ...draft, campaign: e.target.value })}
+          />
+        </label>
+        <label>
+          Bill amount
+          <select value={draft.billBand} onChange={(e) => setDraft({ ...draft, billBand: e.target.value })}>
+            <option value="all">All amounts</option>
+            <option value="below500">Below ৳500</option>
+            <option value="equal500">Exactly ৳500</option>
+            <option value="above500">Above ৳500</option>
+          </select>
+        </label>
       </div>
-      <label>
-        Campaign
-        <input
-          maxLength={120}
-          value={draft.campaign}
-          onChange={(e) => setDraft({ ...draft, campaign: e.target.value })}
-        />
-      </label>
-      <label>
-        Bill amount
-        <select value={draft.billBand} onChange={(e) => setDraft({ ...draft, billBand: e.target.value })}>
-          <option value="all">All amounts</option>
-          <option value="below500">Below ৳500</option>
-          <option value="equal500">Exactly ৳500</option>
-          <option value="above500">Above ৳500</option>
-        </select>
-      </label>
       {invalid && (
         <p className="error" role="alert">
           {invalid}
         </p>
       )}
-      <div className="dialogActions">
+      <div className="reviewActions">
         <button className="quiet" type="button" onClick={() => setDraft(base)}>
           Reset fields
         </button>
@@ -171,14 +170,22 @@ export function RedemptionDetail({ r, api, refresh }: { r: Visit; api: Api; refr
             'Phone',
             r.customer_phone ? r.customer_phone + (r.verified_phone ? ' · verified' : ' · unverified') : '—',
           ],
-          ['POS voucher code', r.pos_code],
-          ['Original voucher code', r.voucher_code],
+        ]}
+      />
+      <h3>Voucher and visit</h3>
+      <Facts
+        items={[
+          ['Voucher code', r.voucher_code || r.pos_code],
+          ...(r.pos_code && r.voucher_code && r.pos_code !== r.voucher_code
+            ? [['POS voucher code', r.pos_code] as [string, string]]
+            : []),
           ['Invoice', r.invoice_number],
           ['Campaign', r.campaign_name],
           ['Partner', r.partner_name],
           ['Branch', r.outlet_name],
         ]}
       />
+      <h3>Bill breakdown</h3>
       <div className="splitBill">
         {[
           ['Bill', r.bill_poisha],
@@ -193,8 +200,15 @@ export function RedemptionDetail({ r, api, refresh }: { r: Visit; api: Api; refr
       </div>
       <Facts
         items={[
-          ['Voucher value', money(r.face_poisha)],
-          ['Forfeited', money(r.forfeited_poisha)],
+          ...(r.face_poisha !== r.discount_poisha
+            ? [['Voucher value', money(r.face_poisha)] as [string, string]]
+            : []),
+          ...(r.forfeited_poisha > 0 ? [['Forfeited', money(r.forfeited_poisha)] as [string, string]] : []),
+        ]}
+      />
+      <h3>Receipt and settlement</h3>
+      <Facts
+        items={[
           [
             'Receipt',
             <>
@@ -207,9 +221,13 @@ export function RedemptionDetail({ r, api, refresh }: { r: Visit; api: Api; refr
             </>,
           ],
           ['Payout', <Status value={r.payout_status} />],
-          ['Original payable', money(r.payable_poisha)],
-          ['Partner paid', money(r.paid_poisha)],
-          ['Adjustments', money(r.adjustment_poisha)],
+          ...(r.payable_poisha !== r.discount_poisha || r.adjustment_poisha
+            ? [['Original payable', money(r.payable_poisha)] as [string, string]]
+            : []),
+          ...(r.paid_poisha || r.payout_status === 'paid'
+            ? [['Partner paid', money(r.paid_poisha)] as [string, string]]
+            : []),
+          ...(r.adjustment_poisha ? [['Adjustments', money(r.adjustment_poisha)] as [string, string]] : []),
         ]}
       />
       {r.transfer_date && <p>Transfer date · {r.transfer_date}</p>}
@@ -226,7 +244,7 @@ export function Redemptions({ api }: { api: Api }) {
     [size, setSize] = useState(10),
     [sort, setSort] = useState('date'),
     [desc, setDesc] = useState(true);
-  const [dialog, setDialog] = useState<'filters' | 'totals' | Visit | null>(null),
+  const [dialog, setDialog] = useState<'totals' | Visit | null>(null),
     [revision, setRevision] = useState(0);
   const [data, setData] = useState<Results>({ items: [], total: 0, totals: {} }),
     [error, setError] = useState(''),
@@ -364,11 +382,15 @@ export function Redemptions({ api }: { api: Api }) {
             <option value="approved">Approved</option>
             <option value="paid">Paid</option>
           </select>
-          <button className="quiet" onClick={() => setDialog('filters')}>
-            <SlidersHorizontal />
-            Filters{advanced.length ? ` (${advanced.length})` : ''}
-          </button>
         </div>
+        <FilterForm
+          key={JSON.stringify(filters)}
+          value={filters}
+          apply={(f) => {
+            setFilters(f);
+            setPage(1);
+          }}
+        />
         {!!(advanced.length || search || receipt !== 'all' || payout !== 'all') && (
           <div className="filterTags">
             {advanced.map(([k, v]) => (
@@ -482,18 +504,7 @@ export function Redemptions({ api }: { api: Api }) {
           <Pager page={page} size={size} total={data.total} onPage={setPage} />
         </div>
       </div>
-      {dialog === 'filters' ? (
-        <Modal title="Filter redemptions" close={close}>
-          <FilterForm
-            value={filters}
-            apply={(f) => {
-              setFilters(f);
-              setPage(1);
-              close();
-            }}
-          />
-        </Modal>
-      ) : dialog === 'totals' ? (
+      {dialog === 'totals' ? (
         <Modal title="Redemption summary" close={close}>
           <p>All {data.total.toLocaleString()} matching redemptions · BDT</p>
           <Facts

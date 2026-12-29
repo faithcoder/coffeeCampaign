@@ -53,10 +53,22 @@ final class DeliveryController
 
     public function index(Request $request): JsonResponse
     {
-        $params = $request->validate(['page' => 'sometimes|integer|between:1,1000000', 'state' => 'sometimes|in:all,failed,pending,leased,delivered']);
+        $params = $request->validate(['q' => 'nullable|string|max:150', 'page' => 'sometimes|integer|between:1,1000000', 'state' => 'sometimes|in:all,failed,pending,leased,delivered']);
         $query = DB::table('delivery_outbox as d')->leftJoin('redemptions as r', 'd.delivery_key', '=', DB::raw("CONCAT('redemption:',r.id)"));
         if (($params['state'] ?? 'all') !== 'all') {
             $query->where('d.state', $params['state']);
+        }
+        if (($params['q'] ?? '') !== '') {
+            // Search only the metadata displayed in the list. Never match OTPs or message bodies.
+            $query->whereRaw(<<<'SQL'
+                LOCATE(LOWER(?), LOWER(CONCAT_WS(' ', d.id, d.kind,
+                    JSON_UNQUOTE(JSON_EXTRACT(d.payload, '$.to')),
+                    IF(JSON_CONTAINS_PATH(d.payload, 'one', '$._destination'), 'HTTPS webhook',
+                        COALESCE(JSON_UNQUOTE(JSON_EXTRACT(d.payload, '$.transport')), 'Local')),
+                    IF(d.kind = 'upmind', 'Callback', COALESCE(JSON_UNQUOTE(JSON_EXTRACT(d.payload, '$.subject')),
+                        CONCAT('Hosting.com · ', REPLACE(COALESCE(JSON_UNQUOTE(JSON_EXTRACT(d.payload, '$.template')), 'Campaign'), '_', ' '))))
+                ))) > 0
+                SQL, [$params['q']]);
         }
         $jobs = $query->selectRaw('d.payload,d.id,d.kind,d.state,d.attempts,d.last_error,d.next_run,d.lease_until,d.created_at,r.reference,r.refund_sync')
             ->orderByRaw("FIELD(d.state,'failed','leased','pending','delivered')")->orderByDesc('d.created_at')->orderBy('d.id')
